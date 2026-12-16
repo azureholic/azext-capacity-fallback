@@ -140,9 +140,9 @@ required unless the repository gains documentation-specific checks.
 - [ ] Include no secrets, private data, live-test recordings, or generated
       deployment artifacts containing identifiers.
 
-Maintainer review and applicable checks are required before merge. Until CI
-exists, clearly distinguish manual documentation checks from future automated
-validation.
+Maintainer review and applicable CI checks are required before merge. Keep
+automated offline results clearly distinguished from any separately authorized
+live validation.
 
 ## Licensing
 

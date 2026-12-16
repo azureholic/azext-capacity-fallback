@@ -4,10 +4,10 @@ metadata:
   last_updated: "2026-12-16"
 summary:
   total_tasks: 41
-  completed_tasks: 6
+  completed_tasks: 7
   in_progress_tasks: 0
-  pending_tasks: 35
-  completion_percentage: 14.6
+  pending_tasks: 34
+  completion_percentage: 17.1
 tasks:
   - task_id: T000
     description: "Build and verify the development wheel scaffold"
@@ -148,15 +148,40 @@ tasks:
     upstream_trace:
       plan_item: "1.3"
       requirements: ["REQ-001", "REQ-022", "REQ-023", "REQ-027"]
-pending_tasks:
   - task_id: T006
     description: "Add root README development guidance and isolated CLI contract tests"
-    blocked_by: []
+    status: completed
+    implementation:
+      files_changed:
+        - file: ".github/workflows/ci.yml"
+        - file: "CONTRIBUTING.md"
+        - file: "README.md"
+        - file: "src/capacity-fallback/azext_capacity_fallback/tests/latest/__init__.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/tests/latest/test_extension.py"
+        - file: "tests/requirements-ci.txt"
+        - file: "tests/run_checks.py"
+        - file: "tests/unit/test_run_checks.py"
+      commit_hash: "c3b55b9"
+    verification:
+      build_passed: true
+      test_results:
+        command: "Windows Python 3.14.10 offline suite; GitHub Actions run 49850999800"
+        passed: 28
+        failed: 0
+        skipped: 1
+        failures: []
+      notes: "All 12 Python 3.11-3.14 Linux/macOS/Windows jobs and the guarded azdev/style/linter job passed. The contract test installed a local wheel outside the repository, checked command help, CLI metadata, packaged schema validation, and unchanged az account help. Windows skipped the Unix-domain IPC test because AF_UNIX is unavailable. Cloud Shell is not separately exercised. Implementation commits: 4ee25a8, f61c9f6, c3b55b9."
+    upstream_trace:
+      plan_item: "1.3"
+      requirements: ["REQ-001", "REQ-022", "REQ-023", "REQ-027"]
+pending_tasks:
+  - task_id: T007
+    description: "Implement Azure CLI capacity provider and per-run response cache"
+    blocked_by: ["D08"]
 untracked_changes: []
 validation:
   passed: true
   errors: []
   warnings:
     - "Provider-backed preflight, deployment execution, and decision-log rendering intentionally remain unavailable and exit 21 until their implementation tasks are complete."
-    - "The guarded azdev command-test phase is deferred until T006 adds a latest test module."
   blocking_issues: []
