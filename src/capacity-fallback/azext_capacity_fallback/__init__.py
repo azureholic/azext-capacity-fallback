@@ -3,7 +3,7 @@
 from azure.cli.core import AzCommandsLoader
 from azure.cli.core.commands import CliCommandType
 
-from ._help import helps  # noqa: F401
+from ._help import helps  # noqa: F401  # pylint: disable=unused-import
 
 
 class CapacityFallbackCommandsLoader(AzCommandsLoader):
@@ -22,7 +22,7 @@ class CapacityFallbackCommandsLoader(AzCommandsLoader):
     def load_arguments(self, command):
         from ._params import load_arguments
 
-        load_arguments(self, command)
+        load_arguments(self)
 
 
 COMMAND_LOADER_CLS = CapacityFallbackCommandsLoader

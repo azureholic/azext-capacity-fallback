@@ -1,7 +1,7 @@
 """Azure CLI argument registration."""
 
 
-def load_arguments(loader, command):
+def load_arguments(loader):
     """Register arguments needed by the initial command contracts."""
     with loader.argument_context("capacity-fallback preflight") as context:
         context.argument(

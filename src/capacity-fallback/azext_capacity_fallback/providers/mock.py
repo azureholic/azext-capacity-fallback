@@ -57,7 +57,7 @@ class MockProvider:
         zones: Sequence[int],
         instances: int,
         mode: ProbeMode,
-    ) -> str:
+    ) -> str:  # pylint: disable=too-many-positional-arguments
         self.call_counts["new_capacity_probe"] += 1
         probe_id = f"mock-probe-{self.call_counts['new_capacity_probe']}"
         self._probe_owners[probe_id] = subscription_id

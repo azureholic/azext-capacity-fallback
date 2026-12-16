@@ -40,7 +40,7 @@ class IAzureCapacityProvider(Protocol):
         zones: Sequence[int],
         instances: int,
         mode: ProbeMode,
-    ) -> str:
+    ) -> str:  # pylint: disable=too-many-positional-arguments
         """Create an explicitly authorized reservation probe and return its group ID."""
         ...
 

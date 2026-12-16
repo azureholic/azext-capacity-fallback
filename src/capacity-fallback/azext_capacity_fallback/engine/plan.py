@@ -106,7 +106,7 @@ class Plan(TypedDict):
     onFailedAttempt: NotRequired[Literal["leave", "delete-deployment-resources"]]
 
 
-class _PlanYamlLoader(yaml.SafeLoader):
+class _PlanYamlLoader(yaml.SafeLoader):  # pylint: disable=too-many-ancestors
     def compose_node(self, parent: Node | None, index: Node | int | None) -> Node:
         if self.check_event(AliasEvent):
             raise PlanError("YAML aliases are not supported in a capacity plan.")
@@ -163,7 +163,10 @@ def _plan_validator():
     path = files("azext_capacity_fallback").joinpath("schema", "azcap.plan.schema.json")
     schema = json.loads(path.read_text(encoding="utf-8"))
     # Keep integer fields usable as counts without accepting booleans or floats.
-    type_checker = Draft202012Validator.TYPE_CHECKER.redefine("integer", lambda _, value: type(value) is int)
+    type_checker = Draft202012Validator.TYPE_CHECKER.redefine(
+        "integer",
+        lambda _, value: type(value) is int,  # pylint: disable=unidiomatic-typecheck
+    )
     validator_type = validators.extend(Draft202012Validator, type_checker=type_checker)
     validator_type.check_schema(schema)
     return validator_type(schema, format_checker=validator_type.FORMAT_CHECKER)
