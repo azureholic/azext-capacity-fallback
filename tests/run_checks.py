@@ -267,12 +267,22 @@ def build_and_check_wheel(env, temporary_root):
 
 
 def run_azdev_checks(env):
-    for check in ("style", "linter"):
-        run_checked(
-            ["azdev", check, "capacity-fallback"],
-            cwd=ROOT,
-            env=env,
-        )
+    run_checked(["azdev", "style", "capacity-fallback"], cwd=ROOT, env=env)
+    # This rule type fetches shared example configuration from Azure Storage.
+    run_checked(
+        [
+            "azdev",
+            "linter",
+            "capacity-fallback",
+            "--rule-types",
+            "params",
+            "commands",
+            "command_groups",
+            "help_entries",
+        ],
+        cwd=ROOT,
+        env=env,
+    )
 
     test_files = sorted(LATEST_TESTS_ROOT.glob("test_*.py"))
     if not test_files:
