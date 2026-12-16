@@ -44,7 +44,7 @@
           "item_id": "1.2", "description": "Plan schema, loading and validation",
           "tasks": [
             {"task_id": "T003", "description": "Implement packaged plan schema and pure YAML/JSON loader with subscription conflict validation", "status": "completed", "depends_on": ["T000"], "blocked_by": []},
-            {"task_id": "T004", "description": "Test malformed/invalid plans, substitutions, subscription conflicts and actual CLI exit 2", "status": "pending", "depends_on": ["T002", "T003"], "blocked_by": []}
+            {"task_id": "T004", "description": "Test malformed/invalid plans, substitutions, subscription conflicts and actual CLI exit 2", "status": "completed", "depends_on": ["T002", "T003"], "blocked_by": []}
           ]
         },
         {
@@ -235,7 +235,7 @@
     "passed": true,
     "errors": [],
     "warnings": [
-      "All 37 implementation tasks remain pending.",
+      "All 36 implementation tasks remain pending.",
       "Decision gates require reviewed owner decisions before affected work is finalized.",
       "T036 requires explicit sandbox authorization; release publication is not authorized by this plan."
     ]

@@ -1,0 +1,25 @@
+{
+  "apiVersion": "azcap/v1",
+  "subscriptionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "quantity": {
+    "instances": 2
+  },
+  "zones": {
+    "mode": "any",
+    "count": 2
+  },
+  "residency": {
+    "allowedRegions": [
+      "eastus",
+      "westus"
+    ]
+  },
+  "regions": [
+    "eastus",
+    "centralus"
+  ],
+  "sizes": [
+    "Standard_D4s_v5",
+    "Standard_D2s_v5"
+  ]
+}

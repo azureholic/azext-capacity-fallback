@@ -12,6 +12,7 @@ from azext_capacity_fallback.engine.plan import PlanError, PlanReadError, load_p
 
 SUBSCRIPTION = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 OTHER_SUBSCRIPTION = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+FIXTURES = Path(__file__).parents[1] / "fixtures"
 
 
 def plan_data():
@@ -50,11 +51,9 @@ sizes: [Standard_D4s_v5, Standard_D2s_v5]
 """
         with patch.dict(os.environ, {"TEST_SUBSCRIPTION_ID": SUBSCRIPTION}), TemporaryDirectory() as directory:
             yaml_path = Path(directory) / "plan.yaml"
-            json_path = Path(directory) / "plan.json"
             yaml_path.write_text(yaml, encoding="utf-8")
-            json_path.write_text(json.dumps(plan_data()), encoding="utf-8")
             result = load_plan(yaml_path)
-            self.assertEqual(result, load_plan(json_path))
+            self.assertEqual(result, load_plan(FIXTURES / "valid_plan.json"))
         self.assertEqual(result["subscriptionId"], SUBSCRIPTION)
         self.assertEqual(result["regions"], ["westus", "eastus"])
         self.assertEqual(result["sizes"], ["Standard_D4s_v5", "Standard_D2s_v5"])
@@ -74,6 +73,13 @@ sizes: [Standard_D4s_v5, Standard_D2s_v5]
         data["subscriptionId"] = "${MISSING_TEST_SUBSCRIPTION_ID}"
         with self.assertRaisesRegex(PlanError, "environment variable"):
             parse_plan(json.dumps(data))
+
+        data["subscriptionId"] = "${EMPTY_TEST_SUBSCRIPTION_ID}"
+        with self.assertRaisesRegex(PlanError, "missing or empty"):
+            parse_plan(
+                json.dumps(data),
+                environment={"EMPTY_TEST_SUBSCRIPTION_ID": ""},
+            )
 
         data = plan_data()
         data["workload"] = "${TEST_WORKLOAD}"
@@ -127,7 +133,7 @@ sizes: [Standard_D4s_v5, Standard_D2s_v5]
 
     def test_candidate_regions_must_stay_inside_residency(self):
         with self.assertRaisesRegex(PlanError, r"regions.*residency\.allowedRegions"):
-            self.parse({**plan_data(), "regions": ["outside"]})
+            load_plan(FIXTURES / "invalid_plan.json")
 
     def test_parsing_rejects_ambiguous_or_malformed_documents(self):
         cases = (

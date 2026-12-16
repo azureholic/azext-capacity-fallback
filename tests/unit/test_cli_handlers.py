@@ -2,6 +2,7 @@
 
 import json
 import os
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
@@ -10,6 +11,7 @@ from azext_capacity_fallback.custom import deploy, explain, preflight
 
 
 SUBSCRIPTION = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+INVALID_PLAN_FIXTURE = Path(__file__).parents[1] / "fixtures" / "invalid_plan.json"
 
 
 def valid_plan():
@@ -45,6 +47,15 @@ class CliHandlerTests(TestCase):
         with self.assertRaises(SystemExit) as raised:
             preflight(None, path)
         self.assertEqual(raised.exception.code, 2)
+
+    def test_invalid_plan_stops_before_provider_or_deployment_path(self):
+        for handler in (preflight, deploy):
+            with self.subTest(handler=handler.__name__):
+                with patch("azext_capacity_fallback.custom._unavailable") as unavailable:
+                    with self.assertRaises(SystemExit) as raised:
+                        handler(None, str(INVALID_PLAN_FIXTURE))
+                self.assertEqual(raised.exception.code, 2)
+                unavailable.assert_not_called()
 
     def test_missing_plan_is_exit_twenty_one(self):
         path = os.path.join(self.temp.name, "missing.json")

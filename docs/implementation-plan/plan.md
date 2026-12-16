@@ -150,7 +150,7 @@ and baseline CI passes without Azure access.
 **Requirements:** REQ-002, REQ-003.
 
 - [x] T003 [Plan:1.2] Add `src/capacity-fallback/azext_capacity_fallback/schema/azcap.plan.schema.json` and `src/capacity-fallback/azext_capacity_fallback/engine/plan.py`; support YAML/JSON and environment substitution, preserve ranked values, validate residency/candidate/quantity/zone/attempt/output fields plus `resourceKind`, `regionOverrides`, `onFailedAttempt`, and ODCR modes, and reject conflicting explicit plan/global subscriptions in the pure loader. Leave unresolved defaults gated. Depends: T000.
-- [ ] T004 [Plan:1.2] Add `tests/unit/test_plan_loader.py` and valid/invalid fixtures; cover YAML/JSON equivalence, missing variables, invalid types/plans/zones/residency, subscription conflicts, and actual CLI exit 2 with no provider/deployment calls. Depends: T002, T003.
+- [x] T004 [Plan:1.2] Add `tests/unit/test_plan_loader.py` and valid/invalid fixtures; cover YAML/JSON equivalence, missing variables, invalid types/plans/zones/residency, subscription conflicts, and actual CLI exit 2 with no provider/deployment calls. Verified with 20 offline unit tests and an isolated CLI invocation returning exit 2 for an out-of-residency plan. Depends: T002, T003.
 
 #### 1.3 Baseline CI and contributor entry point
 
