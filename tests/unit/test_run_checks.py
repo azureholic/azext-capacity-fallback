@@ -33,6 +33,7 @@ class CheckRunnerSafetyTests(TestCase):
         )
         self.assertEqual(environment["AZCAP_OFFLINE_ONLY"], "1")
         self.assertEqual(environment["PIP_NO_INDEX"], "1")
+        self.assertEqual(environment["PIP_NO_DEPS"], "1")
         self.assertEqual(environment["KEEP_THIS"], "value")
         self.assertNotIn("AZURE_TEST_RUN_LIVE", environment)
         self.assertNotIn("AZURE_CLIENT_SECRET", environment)

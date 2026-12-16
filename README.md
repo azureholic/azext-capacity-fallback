@@ -65,13 +65,14 @@ build the development scaffold. The direct installation route for a local
 wheel is:
 
 ```text
-az extension add --source <wheel-path-or-URL>
+az extension add --source <wheel-path-or-URL> --yes
 ```
 
 Private or public extension-index publication is optional and separately
 authorized. The development wheel declares Azure CLI core 2.94.1+ and Python
-3.11+; verified locally so far on Azure CLI 2.94.1 with Python 3.14.10 on
-Windows. Other CLI/Python/platform combinations have not yet been verified.
+3.11+. CI verifies Azure CLI 2.94.1 with Python 3.11-3.14 on Linux, macOS, and
+Windows. Cloud Shell is not separately exercised, and later Azure CLI core
+versions are not yet in the automated matrix.
 
 ## Safety requirements
 
@@ -110,9 +111,12 @@ changes. Keep work small and aligned with the specification; resolve applicable
 decision gates before implementation. Report vulnerabilities through the
 [security policy](SECURITY.md), not public bug reports.
 
-The planned validation stack is Python `unittest` and azdev style, linter,
-guarded offline command tests, and wheel checks. It is not implemented yet.
-Routine tests must use mocks or guarded playback; missing recordings must fail
+CI runs Python `unittest`, azdev style/linter checks, guarded offline command
+tests, schema checks, and isolated wheel/CLI contract checks. The contract test
+verifies command help, wheel metadata and schema resources, and that installing
+the extension does not replace `az account`. Provider-backed pre-flight,
+deployment fallback, and integrations remain unimplemented; these checks do
+not make Azure requests or claim live capacity. Missing recordings must fail
 before network access. Live tests require explicit opt-in and a designated
 sandbox subscription.
 

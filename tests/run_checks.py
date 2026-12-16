@@ -58,6 +58,7 @@ def offline_environment(source=None, temporary_root=None):
     env["AZCAP_OFFLINE_ONLY"] = "1"
     env["AZURE_CORE_COLLECT_TELEMETRY"] = "0"
     env["PIP_NO_INDEX"] = "1"
+    env["PIP_NO_DEPS"] = "1"
     env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
     if temporary_root is not None:
         env["AZURE_CONFIG_DIR"] = str(Path(temporary_root) / "azure-config")
@@ -183,7 +184,9 @@ def run_checked(command, *, cwd, env):
 def run_unit_tests():
     sys.path.insert(0, str(EXTENSION_ROOT))
     sys.path.insert(0, str(TESTS_ROOT))
-    suite = unittest.defaultTestLoader.discover(str(TESTS_ROOT / "unit"))
+    suite = unittest.TestSuite()
+    for test_root in (TESTS_ROOT / "unit", LATEST_TESTS_ROOT):
+        suite.addTests(unittest.defaultTestLoader.discover(str(test_root)))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     if not result.wasSuccessful():
         raise CheckFailure("Python unit tests failed.")
