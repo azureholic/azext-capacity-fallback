@@ -186,7 +186,8 @@ def run_unit_tests():
     sys.path.insert(0, str(TESTS_ROOT))
     suite = unittest.TestSuite()
     for test_root in (TESTS_ROOT / "unit", LATEST_TESTS_ROOT):
-        suite.addTests(unittest.defaultTestLoader.discover(str(test_root)))
+        loader = unittest.TestLoader()
+        suite.addTests(loader.discover(str(test_root)))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     if not result.wasSuccessful():
         raise CheckFailure("Python unit tests failed.")
