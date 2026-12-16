@@ -153,6 +153,12 @@ Validation rules (fail fast, exit code 2):
 - `zones.mode=explicit` requires `logical`; `mode=any` requires `count` 1–3.
 - An explicit global `--subscription` must agree with the plan's subscription. A conflict fails validation rather than silently switching subscriptions; reuse caller credentials without modifying CLI defaults.
 
+For the file format, use UTF-8 and JSON-compatible YAML values (no aliases or
+duplicate keys). `${NAME}` references in string values are resolved after parsing
+and before validation. Missing or empty variables fail validation; substituted
+text is not re-parsed as YAML or JSON. Supply `subscriptionId`, when present, as
+a UUID. Ranked lists and optional settings are preserved as supplied.
+
 ## 6. Pre-flight (`az capacity-fallback preflight`)
 
 ### 6.1 Candidate expansion

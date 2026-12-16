@@ -149,7 +149,7 @@ and baseline CI passes without Azure access.
 
 **Requirements:** REQ-002, REQ-003.
 
-- [ ] T003 [Plan:1.2] Add `src/capacity-fallback/azext_capacity_fallback/schema/azcap.plan.schema.json` and `src/capacity-fallback/azext_capacity_fallback/engine/plan.py`; support YAML/JSON and environment substitution, preserve ranked values, validate residency/candidate/quantity/zone/attempt/output fields plus `resourceKind`, `regionOverrides`, `onFailedAttempt`, and ODCR modes, and reject conflicting explicit plan/global subscriptions in the pure loader. Leave unresolved defaults gated. Depends: T000.
+- [x] T003 [Plan:1.2] Add `src/capacity-fallback/azext_capacity_fallback/schema/azcap.plan.schema.json` and `src/capacity-fallback/azext_capacity_fallback/engine/plan.py`; support YAML/JSON and environment substitution, preserve ranked values, validate residency/candidate/quantity/zone/attempt/output fields plus `resourceKind`, `regionOverrides`, `onFailedAttempt`, and ODCR modes, and reject conflicting explicit plan/global subscriptions in the pure loader. Leave unresolved defaults gated. Depends: T000.
 - [ ] T004 [Plan:1.2] Add `tests/unit/test_plan_loader.py` and valid/invalid fixtures; cover YAML/JSON equivalence, missing variables, invalid types/plans/zones/residency, subscription conflicts, and actual CLI exit 2 with no provider/deployment calls. Depends: T002, T003.
 
 #### 1.3 Baseline CI and contributor entry point
@@ -307,7 +307,7 @@ is a separate authorized operation.
 **Requirements:** REQ-001, REQ-022, REQ-024, REQ-025.
 
 - [ ] T039 [Plan:6.3] Create `docs/release-v1.0.0.md` with AC1-AC13 evidence, decisions, license/home/channel approval, notices, CLI/Python matrix, and limitations; freeze the plan/decision schemas under `src/capacity-fallback/azext_capacity_fallback/schema/` only after D02/D03 and behavior gates close. Do not require public-index acceptance to build a standalone wheel. Depends: T036, T038. Gates: D02, D03.
-- [ ] T040 [Plan:6.3] Prepare version 1.0.0 in `src/capacity-fallback/setup.py` and `src/capacity-fallback/HISTORY.rst`; run `tests/run_checks.py` and `azdev extension build capacity-fallback`, install/upgrade the wheel with `az extension add --source`/`--upgrade` in an isolated extension directory, and test commands/resources outside the source tree. Finish manual distribution instructions in `docs/release-v1.0.0.md`; publishing wheels/index PRs/tags/releases requires separate authorization. Depends: T039.
+- [ ] T040 [Plan:6.3] Prepare version 1.0.0 in `src/capacity-fallback/setup.cfg` and `src/capacity-fallback/HISTORY.rst`; run `tests/run_checks.py` and `azdev extension build capacity-fallback`, install/upgrade the wheel with `az extension add --source`/`--upgrade` in an isolated extension directory, and test commands/resources outside the source tree. Finish manual distribution instructions in `docs/release-v1.0.0.md`; publishing wheels/index PRs/tags/releases requires separate authorization. Depends: T039.
 
 ## Project Structure
 

@@ -1,0 +1,176 @@
+"""Offline tests for the capacity plan input contract."""
+
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+from azext_capacity_fallback.engine.plan import PlanError, PlanReadError, load_plan, parse_plan
+
+
+SUBSCRIPTION = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+OTHER_SUBSCRIPTION = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+
+
+def plan_data():
+    return {
+        "apiVersion": "azcap/v1",
+        "subscriptionId": "${TEST_SUBSCRIPTION_ID}",
+        "quantity": {"instances": 2},
+        "zones": {"mode": "any", "count": 2},
+        "residency": {"allowedRegions": ["eastus", "westus"]},
+        "regions": ["westus", "eastus"],
+        "sizes": ["Standard_D4s_v5", "Standard_D2s_v5"],
+    }
+
+
+class PlanLoaderTests(TestCase):
+    """Validate plan semantics without CLI state or a provider."""
+
+    def parse(self, data, **kwargs):
+        return parse_plan(
+            json.dumps(data), environment={"TEST_SUBSCRIPTION_ID": SUBSCRIPTION}, **kwargs
+        )
+
+    def test_yaml_and_json_preserve_ranked_values(self):
+        yaml = """
+apiVersion: azcap/v1
+subscriptionId: ${TEST_SUBSCRIPTION_ID}
+quantity:
+  instances: 2
+zones:
+  mode: any
+  count: 2
+residency:
+  allowedRegions: [eastus, westus]
+regions: [westus, eastus]
+sizes: [Standard_D4s_v5, Standard_D2s_v5]
+"""
+        with patch.dict(os.environ, {"TEST_SUBSCRIPTION_ID": SUBSCRIPTION}), TemporaryDirectory() as directory:
+            yaml_path = Path(directory) / "plan.yaml"
+            json_path = Path(directory) / "plan.json"
+            yaml_path.write_text(yaml, encoding="utf-8")
+            json_path.write_text(json.dumps(plan_data()), encoding="utf-8")
+            result = load_plan(yaml_path)
+            self.assertEqual(result, load_plan(json_path))
+        self.assertEqual(result["subscriptionId"], SUBSCRIPTION)
+        self.assertEqual(result["regions"], ["westus", "eastus"])
+        self.assertEqual(result["sizes"], ["Standard_D4s_v5", "Standard_D2s_v5"])
+
+    def test_subscription_conflict_is_rejected_without_disclosing_ids(self):
+        self.assertEqual(
+            self.parse(plan_data(), explicit_subscription_id=SUBSCRIPTION.upper())["subscriptionId"],
+            SUBSCRIPTION,
+        )
+        with self.assertRaisesRegex(PlanError, "subscription.*conflict") as raised:
+            self.parse(plan_data(), explicit_subscription_id=OTHER_SUBSCRIPTION)
+        self.assertNotIn(SUBSCRIPTION, str(raised.exception))
+        self.assertNotIn(OTHER_SUBSCRIPTION, str(raised.exception))
+
+    def test_missing_variable_is_an_error_and_expansion_is_not_reparsed(self):
+        data = plan_data()
+        data["subscriptionId"] = "${MISSING_TEST_SUBSCRIPTION_ID}"
+        with self.assertRaisesRegex(PlanError, "environment variable"):
+            parse_plan(json.dumps(data))
+
+        data = plan_data()
+        data["workload"] = "${TEST_WORKLOAD}"
+        value = "example\nregions: [outside-residency]"
+        result = parse_plan(
+            json.dumps(data), environment={"TEST_WORKLOAD": value, "TEST_SUBSCRIPTION_ID": SUBSCRIPTION}
+        )
+        self.assertEqual(result["workload"], value)
+        self.assertEqual(result["regions"], data["regions"])
+
+    def test_schema_rejects_invalid_plan_fields(self):
+        cases = {
+            "apiVersion": "azcap/v2",
+            "subscriptionId": "not-an-id",
+            "quantity": {"instances": True},
+            "zones": {"mode": "any", "count": 4},
+            "residency": {"allowedRegions": []},
+            "regions": [],
+            "sizes": [],
+            "fallbackOrder": ["size", "size", "region"],
+            "attempts": {"maxTotal": 0},
+            "quota": {"headroomPercentWarn": 101},
+            "odcr": {"mode": "probe-and-guess"},
+            "outputs": {"decisionLog": ""},
+            "parameterMap": {"zones": False},
+            "resourceKind": "databases",
+            "regionOverrides": {"westus": "not-an-object"},
+            "onFailedAttempt": "delete-resource-group",
+        }
+        for field, invalid in cases.items():
+            with self.subTest(field=field), self.assertRaisesRegex(PlanError, field):
+                self.parse({**plan_data(), field: invalid})
+
+    def test_zone_modes_require_the_correct_arguments(self):
+        for mode in (
+            {"mode": "explicit"},
+            {"mode": "explicit", "logical": [1, 1]},
+            {"mode": "explicit", "logical": [0]},
+            {"mode": "any"},
+            {"mode": "none", "count": 1},
+        ):
+            with self.subTest(mode=mode), self.assertRaisesRegex(PlanError, "zones"):
+                self.parse({**plan_data(), "zones": mode})
+        for mode in ({"mode": "explicit", "logical": [2, 1]}, {"mode": "none"}):
+            with self.subTest(mode=mode):
+                self.assertEqual(self.parse({**plan_data(), "zones": mode})["zones"], mode)
+
+    def test_integer_fields_reject_integral_floats(self):
+        with self.assertRaisesRegex(PlanError, "quantity"):
+            self.parse({**plan_data(), "quantity": {"instances": 2.0}})
+
+    def test_candidate_regions_must_stay_inside_residency(self):
+        with self.assertRaisesRegex(PlanError, r"regions.*residency\.allowedRegions"):
+            self.parse({**plan_data(), "regions": ["outside"]})
+
+    def test_parsing_rejects_ambiguous_or_malformed_documents(self):
+        cases = (
+            ("regions: [eastus]\nregions: [westus]", False),
+            ('{"regions":["eastus"],"regions":["westus"]}', True),
+            ("regions: [", False),
+            ("regions: [eastus]", True),
+            ("workload: &loop [*loop]", False),
+            ("{true: non-string key}", False),
+        )
+        for text, json_input in cases:
+            with self.subTest(text=text, json_input=json_input), self.assertRaises(PlanError):
+                parse_plan(text, json_input=json_input)
+
+    def test_parse_error_does_not_expose_input_value(self):
+        marker = "sensitive-value-must-not-be-in-diagnostics"
+        with self.assertRaises(PlanError) as raised:
+            self.parse({**plan_data(), "subscriptionId": marker})
+        self.assertNotIn(marker, str(raised.exception))
+
+    def test_file_read_failure_is_distinct_from_invalid_content(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "not-present.json"
+            with self.assertRaises(PlanReadError) as raised:
+                load_plan(path)
+            self.assertNotIn(directory, str(raised.exception))
+            path.write_bytes(b"\xff")
+            with self.assertRaisesRegex(PlanError, "UTF-8"):
+                load_plan(path)
+
+    def test_accepts_explicit_optional_configuration_without_changing_policy(self):
+        options = {
+            "fallbackOrder": ["region", "size", "zone"],
+            "attempts": {"maxTotal": 3, "perCandidateRetries": 0, "backoffSeconds": 0},
+            "quota": {"headroomPercentWarn": 80},
+            "resourceKind": "virtualMachines",
+            "odcr": {"probe": False, "mode": "probe-and-keep"},
+            "onFailedAttempt": "leave",
+            "outputs": {"decisionLog": "log.json", "paramsFile": "params.json"},
+            "parameterMap": {"location": "location", "vmSize": "size", "zones": "zones"},
+            "regionOverrides": {"westus": {"resourceGroup": "synthetic-group", "labels": ["test"]}},
+        }
+        data = {**plan_data(), **options}
+        result = self.parse(data)
+        self.assertEqual(result, {**data, "subscriptionId": SUBSCRIPTION})
+        self.assertNotIn("odcr", self.parse(plan_data()))

@@ -6,9 +6,9 @@ Keep discussions respectful, constructive, and inclusive.
 
 ## Before you start
 
-The development wheel scaffold is available. The Azure CLI commands, CI, and
-integrations are not implemented yet; do not treat planned commands or
-unchecked tasks as delivered functionality.
+The development wheel and offline capacity plan loader are available. The
+Azure CLI commands, CI, and integrations are not implemented yet; do not treat
+planned commands or unchecked tasks as delivered functionality.
 
 Read:
 
@@ -77,8 +77,15 @@ for azdev setup. Build tools are not needed for documentation changes.
 
 ### Validation
 
-The wheel build above is runnable. Do not report a planned test as passing
-or use an empty test run as evidence.
+In an isolated Python environment, install the development package with
+`python -m pip install -e "src/capacity-fallback[test]"`, then run
+`python -m unittest discover -s tests/unit` for the offline loader tests.
+The test extra supplies PyYAML for standalone Python; the Azure CLI
+installation already provides it.
+
+Validation so far: the offline loader tests pass on Windows with standalone
+Python 3.12.10 and with the wheel installed in Azure CLI 2.94.1 (bundled
+Python 3.14.10). This is not a full CLI/platform support matrix.
 
 Once the relevant implementation and harness exist, use:
 

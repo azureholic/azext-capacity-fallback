@@ -14,8 +14,9 @@ confirmed only by deployment or a capacity reservation.**
 
 ## Project status
 
-Implementation has started with the extension packaging. The commands and
-integrations below are **not implemented yet**, and there is no released wheel.
+Development wheel packaging and the offline capacity plan loader are in place.
+The commands and integrations below are **not implemented yet**, and there is
+no released wheel.
 
 Start with the [specification](docs/capacity-fallback-spec.md) for requirements,
 acceptance criteria, and open questions, then the
