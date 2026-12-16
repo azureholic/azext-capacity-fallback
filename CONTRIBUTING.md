@@ -6,9 +6,9 @@ Keep discussions respectful, constructive, and inclusive.
 
 ## Before you start
 
-This is currently a planning-only repository. The Python Azure CLI extension,
-test harness, CI, and wheel are not implemented yet; do not treat planned
-commands or unchecked tasks as delivered functionality.
+The development wheel scaffold is available. The Azure CLI commands, CI, and
+integrations are not implemented yet; do not treat planned commands or
+unchecked tasks as delivered functionality.
 
 Read:
 
@@ -63,15 +63,22 @@ The intended implementation is the native Python extension
 access through the provider protocol, and keep integrations thin. Do not add a
 PowerShell runtime, a standalone application stack, or a different test runner.
 
-The CLI/Python compatibility matrix and isolated azdev development setup will
-be established in the core-skeleton milestone. See the
-[extension development design](docs/capacity-fallback-spec.md#41-extension-development)
-before scaffolding; setup examples are not prerequisites for editing docs.
+### Build the development wheel
+
+From the repository root in an isolated Python environment with `build`
+installed, run `python -m build --wheel src/capacity-fallback`. This produces a
+local development wheel for packaging checks, not a release or a working CLI.
+For CLI checks, use a temporary `AZURE_CONFIG_DIR` and `AZURE_EXTENSION_DIR`.
+The scaffold requires Azure CLI core 2.94.1 or later and Python 3.11 or later;
+the full command compatibility matrix remains part of M1.
+
+See the [extension development design](docs/capacity-fallback-spec.md#41-extension-development)
+for azdev setup. Build tools are not needed for documentation changes.
 
 ### Validation
 
-There are no runnable project test/build checks yet. Do not report a planned
-test as passing or use an empty test run as evidence.
+The wheel build above is runnable. Do not report a planned test as passing
+or use an empty test run as evidence.
 
 Once the relevant implementation and harness exist, use:
 

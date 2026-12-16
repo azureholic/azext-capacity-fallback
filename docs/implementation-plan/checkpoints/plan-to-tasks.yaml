@@ -13,7 +13,7 @@
     "covered_plan_items": 20,
     "missing_plan_items": 0,
     "coverage_percentage": 100.0,
-    "total_tasks_generated": 40,
+    "total_tasks_generated": 41,
     "orphan_tasks": 0
   },
   "decision_gates": [
@@ -35,14 +35,15 @@
         {
           "item_id": "1.1", "description": "Extension, CLI and provider contracts",
           "tasks": [
-            {"task_id": "T001", "description": "Scaffold native extension wheel/loader/help, CLI/Python compatibility and provider/error contracts", "status": "pending", "depends_on": [], "blocked_by": ["D09"]},
+            {"task_id": "T000", "description": "Build and verify the development wheel scaffold and CLI metadata without command behavior", "status": "completed", "depends_on": [], "blocked_by": []},
+            {"task_id": "T001", "description": "Register native commands/help and establish CLI/Python compatibility and provider/error contracts", "status": "pending", "depends_on": ["T000"], "blocked_by": ["D09"]},
             {"task_id": "T002", "description": "Add MockProvider, sanitized fixtures and contract/call-count tests", "status": "pending", "depends_on": ["T001"], "blocked_by": []}
           ]
         },
         {
           "item_id": "1.2", "description": "Plan schema, loading and validation",
           "tasks": [
-            {"task_id": "T003", "description": "Implement packaged plan schema and YAML/JSON loader with subscription conflict validation", "status": "pending", "depends_on": ["T001"], "blocked_by": []},
+            {"task_id": "T003", "description": "Implement packaged plan schema and pure YAML/JSON loader with subscription conflict validation", "status": "pending", "depends_on": ["T000"], "blocked_by": []},
             {"task_id": "T004", "description": "Test malformed/invalid plans, substitutions, subscription conflicts and actual CLI exit 2", "status": "pending", "depends_on": ["T002", "T003"], "blocked_by": []}
           ]
         },

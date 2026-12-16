@@ -14,10 +14,8 @@ confirmed only by deployment or a capacity reservation.**
 
 ## Project status
 
-This repository currently contains the specification, implementation backlog,
-and contributor guidance. The extension, tests, integrations, and installable
-wheel have **not yet been implemented**. Commands below describe the intended
-interface, not commands available from this repository today.
+Implementation has started with the extension packaging. The commands and
+integrations below are **not implemented yet**, and there is no released wheel.
 
 Start with the [specification](docs/capacity-fallback-spec.md) for requirements,
 acceptance criteria, and open questions, then the
@@ -59,9 +57,10 @@ separate from structured stdout.
 
 ### Installation
 
-There is no wheel to install yet, and installation by extension name is not
-available from this repository. Once a wheel has been built and validated, the
-intended direct installation route is:
+There is no released wheel to install yet, and installation by extension name
+is not available. The [contribution guide](CONTRIBUTING.md) explains how to
+build the development scaffold. The direct installation route for a local
+wheel is:
 
 ```text
 az extension add --source <wheel-path-or-URL>

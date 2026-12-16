@@ -12,7 +12,7 @@ Each milestone is one reviewable PR with tests and passing CI. No application
 implementation, deployment, probe, cleanup, or release publication is performed
 by extracting this plan.
 
-There are **27 planning requirements, 20 plan items, and 40 unchecked tasks**.
+There are **27 planning requirements, 20 plan items, and 41 tasks**.
 The source spec has no `REQ-XXX` IDs; the aliases in Requirement Mapping are
 local traceability labels, not changes to the specification. `AC1` through
 `AC13` refer directly to the numbered criteria in source section 13.
@@ -125,8 +125,8 @@ neither is implied by this backlog.
 
 **Execution rule:** start a task only when its `Depends` tasks are complete and
 its direct decision gates are resolved. Dependency chains also propagate gates.
-All checkboxes are deliberately unchecked. Each task includes implementation
-and/or focused validation evidence; tests are included because the source
+Checkboxes track verified work. Each task includes implementation and/or
+focused validation evidence; tests are included because the source
 explicitly requires them. The story labels are planning aliases: US1 pre-flight,
 US2 deployment fallback, US3 integrations, US4 optional utilities.
 
@@ -141,14 +141,15 @@ and baseline CI passes without Azure access.
 
 **Requirements:** REQ-001, REQ-024, REQ-025, REQ-026.
 
-- [ ] T001 [Plan:1.1] Use isolated azdev setup/scaffolding for `src/capacity-fallback/setup.py`, `setup.cfg`, and `azext_capacity_fallback/{__init__.py,commands.py,_params.py,_help.py,custom.py,azext_metadata.json,providers/interface.py}`; register `az capacity-fallback preflight/deploy/explain`, declare the tested CLI/Python matrix, and define the five Python provider operations without success-shaped stubs. Establish CLI process exit/error contracts after D09; do not override existing commands. Depends: none. Gates: D09.
+- [x] T000 [Plan:1.1] Build and verify the development wheel scaffold under `src/capacity-fallback/` with Azure CLI preview and minimum-version metadata. Install from a local wheel in an isolated CLI configuration; no command or exit-code policy is established here. Depends: none.
+- [ ] T001 [Plan:1.1] Register `az capacity-fallback preflight/deploy/explain` via `azext_capacity_fallback/{__init__.py,commands.py,_params.py,_help.py,custom.py}`, declare the tested CLI/Python matrix, and define the five Python provider operations in `providers/interface.py` without success-shaped stubs. Establish CLI process exit/error contracts after D09; do not override existing commands. Depends: T000. Gates: D09.
 - [ ] T002 [Plan:1.1] Add `src/capacity-fallback/azext_capacity_fallback/providers/mock.py`, synthetic sanitized payloads in `tests/fixtures/`, and `tests/unit/test_provider_contract.py`; verify the Python protocol and count calls without credentials or network access. Depends: T001.
 
 #### 1.2 Plan schema, loading, and validation
 
 **Requirements:** REQ-002, REQ-003.
 
-- [ ] T003 [Plan:1.2] Add `src/capacity-fallback/azext_capacity_fallback/schema/azcap.plan.schema.json` and `src/capacity-fallback/azext_capacity_fallback/engine/plan.py`; support YAML/JSON and environment substitution, preserve ranked values, validate residency/candidate/quantity/zone/attempt/output fields plus `resourceKind`, `regionOverrides`, `onFailedAttempt`, and ODCR modes, and reject conflicting explicit plan/global subscriptions. Leave unresolved defaults gated. Depends: T001.
+- [ ] T003 [Plan:1.2] Add `src/capacity-fallback/azext_capacity_fallback/schema/azcap.plan.schema.json` and `src/capacity-fallback/azext_capacity_fallback/engine/plan.py`; support YAML/JSON and environment substitution, preserve ranked values, validate residency/candidate/quantity/zone/attempt/output fields plus `resourceKind`, `regionOverrides`, `onFailedAttempt`, and ODCR modes, and reject conflicting explicit plan/global subscriptions in the pure loader. Leave unresolved defaults gated. Depends: T000.
 - [ ] T004 [Plan:1.2] Add `tests/unit/test_plan_loader.py` and valid/invalid fixtures; cover YAML/JSON equivalence, missing variables, invalid types/plans/zones/residency, subscription conflicts, and actual CLI exit 2 with no provider/deployment calls. Depends: T002, T003.
 
 #### 1.3 Baseline CI and contributor entry point
@@ -374,9 +375,10 @@ README.md
   Azure DevOps delivery require the runner/cleanup paths.
 - Do not parallelize edits to shared schemas, provider contracts, reason-code
   docs, or CI without coordinating ownership.
-- Gates D01/D04/D06/D07 block affected behaviors, not unrelated extraction or
-  setup work. T036 and publication require external authorization, not an
-  automatic cloud setup task.
+- Decision gates block affected behaviors, not unrelated extraction or setup
+  work. The native wheel scaffold and pure plan loader do not assign CLI exits
+  or establish Azure behavior. T036 and publication require external
+  authorization, not an automatic cloud setup task.
 
 ## Verification Strategy
 
@@ -426,7 +428,8 @@ Testcontainers, database, or fabricated rewrite test baseline is needed.
 
 ## Requirement Mapping
 
-All implementation evidence below is planned, not present or passing today.
+The table maps requirements to their expected evidence. See task checkboxes
+for implementation progress.
 
 | REQ ID | Description / source sections | Plan Items | Implementation Evidence |
 | --- | --- | --- | --- |
