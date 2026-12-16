@@ -156,7 +156,7 @@ and baseline CI passes without Azure access.
 
 **Requirements:** REQ-001, REQ-022, REQ-023, REQ-027.
 
-- [ ] T005 [Plan:1.3] Create `.github/workflows/ci.yml` and `tests/run_checks.py` for Python unit tests, azdev style/linter, guarded offline azdev command tests, schema validation, and wheel build/install checks; pin dependencies/actions, use least privilege and MockProvider, block network/live-environment bypass, and fail on missing required recordings rather than entering record/live mode. Depends: T004.
+- [x] T005 [Plan:1.3] Create `.github/workflows/ci.yml` and `tests/run_checks.py` for Python unit tests, azdev style/linter, guarded offline azdev command tests, schema validation, and wheel build/install checks; pin dependencies/actions, use least privilege and MockProvider, block network/live-environment bypass, and fail on missing required recordings rather than entering record/live mode. Verified in GitHub Actions on Python 3.11-3.14; azdev style/linter passed with the network-dependent `command_test_coverage` rule excluded. No latest command-test module exists until T006. Depends: T004.
 - [ ] T006 [Plan:1.3] Add `README.md` and `src/capacity-fallback/azext_capacity_fallback/tests/latest/test_extension.py`; put quota/access/capacity and the pre-flight disclaimer in the first screen, document azdev setup/test/build and explicit wheel installation, and verify command/help loading, CLI metadata, packaged plan-schema access, and no existing-command replacement in an isolated extension directory outside the source working directory across the supported CLI/Python/platform matrix. Depends: T005.
 
 ### M2 - Read-only pre-flight
