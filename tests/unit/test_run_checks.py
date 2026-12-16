@@ -1,0 +1,124 @@
+"""Regression tests for the CI check runner's fail-closed behavior."""
+
+import importlib.util
+import socket
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+
+TESTS_ROOT = Path(__file__).parents[1]
+RUN_CHECKS_SPEC = importlib.util.spec_from_file_location(
+    "azcap_run_checks", TESTS_ROOT / "run_checks.py"
+)
+if RUN_CHECKS_SPEC is None or RUN_CHECKS_SPEC.loader is None:
+    raise RuntimeError("Could not load the check runner.")
+RUN_CHECKS = importlib.util.module_from_spec(RUN_CHECKS_SPEC)
+RUN_CHECKS_SPEC.loader.exec_module(RUN_CHECKS)
+
+
+class CheckRunnerSafetyTests(TestCase):
+    def test_offline_environment_removes_live_flags_and_credentials(self):
+        environment = RUN_CHECKS.offline_environment(
+            {
+                "AZCAP_OFFLINE_ONLY": "0",
+                "AZURE_TEST_RUN_LIVE": "1",
+                "AZURE_CLIENT_SECRET": "not-a-real-secret",
+                "AZURE_SUBSCRIPTION_ID": "not-a-real-subscription",
+                "KEEP_THIS": "value",
+            }
+        )
+        self.assertEqual(environment["AZCAP_OFFLINE_ONLY"], "1")
+        self.assertEqual(environment["PIP_NO_INDEX"], "1")
+        self.assertEqual(environment["KEEP_THIS"], "value")
+        self.assertNotIn("AZURE_TEST_RUN_LIVE", environment)
+        self.assertNotIn("AZURE_CLIENT_SECRET", environment)
+        self.assertNotIn("AZURE_SUBSCRIPTION_ID", environment)
+
+    def test_offline_environment_isolates_cli_directories(self):
+        with TemporaryDirectory() as directory:
+            environment = RUN_CHECKS.offline_environment({"KEEP_THIS": "value"}, directory)
+        self.assertEqual(environment["AZURE_CONFIG_DIR"], str(Path(directory) / "azure-config"))
+        self.assertEqual(environment["AZURE_EXTENSION_DIR"], str(Path(directory) / "extensions"))
+
+    def test_network_guard_blocks_socket_connection(self):
+        with (
+            patch.object(socket.socket, "connect"),
+            patch.object(socket.socket, "connect_ex"),
+            patch.object(socket.socket, "sendto"),
+            patch("socket.create_connection"),
+            patch("socket.getaddrinfo"),
+        ):
+            RUN_CHECKS.install_network_guard()
+            with socket.socket() as connection:
+                with self.assertRaisesRegex(OSError, "Network access is disabled"):
+                    connection.connect(("127.0.0.1", 1))
+
+    def test_child_python_process_loads_network_guard(self):
+        with TemporaryDirectory() as directory:
+            environment = RUN_CHECKS.offline_environment({}, directory)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    "import socket; socket.create_connection(('127.0.0.1', 1))",
+                ],
+                env=environment,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Network access is disabled", result.stderr)
+
+    def test_missing_scenario_recording_fails_before_playback(self):
+        with TemporaryDirectory() as directory:
+            test_root = Path(directory)
+            (test_root / "test_capacity.py").write_text(
+                "from azure.cli.testsdk import ScenarioTest\n"
+                "class CapacityTests(ScenarioTest):\n"
+                "    def test_capacity_plan(self):\n"
+                "        pass\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RUN_CHECKS.CheckFailure, "recordings are missing"):
+                RUN_CHECKS.require_scenario_recordings(test_root)
+
+    def test_live_only_scenario_is_rejected(self):
+        with TemporaryDirectory() as directory:
+            test_root = Path(directory)
+            (test_root / "test_live.py").write_text(
+                "from azure.cli.testsdk import LiveScenarioTest\n"
+                "class LiveCapacityTests(LiveScenarioTest):\n"
+                "    def test_live_capacity(self):\n"
+                "        pass\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RUN_CHECKS.CheckFailure, "not permitted"):
+                RUN_CHECKS.require_scenario_recordings(test_root)
+
+    def test_scenario_with_playback_recording_is_allowed(self):
+        with TemporaryDirectory() as directory:
+            tests_root = Path(directory)
+            test_root = tests_root / "latest"
+            test_root.mkdir()
+            (tests_root / "recording" / "latest").mkdir(parents=True)
+            (test_root / "test_capacity.py").write_text(
+                "from azure.cli.testsdk import ScenarioTest\n"
+                "class CapacityTests(ScenarioTest):\n"
+                "    def test_capacity_plan(self):\n"
+                "        pass\n",
+                encoding="utf-8",
+            )
+            (tests_root / "recording" / "latest" / "test_capacity_plan.yaml").write_text(
+                "interactions: []\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                RUN_CHECKS.require_scenario_recordings(test_root),
+                ["test_capacity_plan"],
+            )
+

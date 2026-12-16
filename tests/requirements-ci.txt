@@ -1,0 +1,5 @@
+azure-cli-core==2.94.1
+jsonschema==4.26.0
+PyYAML==6.0.4
+setuptools==79.0.1
+wheel==0.48.0
