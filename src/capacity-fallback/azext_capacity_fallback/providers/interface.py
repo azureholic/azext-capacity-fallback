@@ -1,7 +1,7 @@
 """Typed provider boundary between pure engine logic and Azure operations."""
 
 from collections.abc import Mapping, Sequence
-from typing import Literal, Protocol, TypedDict
+from typing import Literal, Protocol, TypedDict, runtime_checkable
 
 
 ResourceSkuRecord = Mapping[str, object]
@@ -16,6 +16,7 @@ class ZoneMappingRecord(TypedDict):
     physical: str
 
 
+@runtime_checkable
 class IAzureCapacityProvider(Protocol):
     """Read capacity data or run explicitly requested reservation operations."""
 

@@ -37,7 +37,7 @@
           "tasks": [
             {"task_id": "T000", "description": "Build and verify the development wheel scaffold and CLI metadata without command behavior", "status": "completed", "depends_on": [], "blocked_by": []},
             {"task_id": "T001", "description": "Register native commands/help and establish CLI/Python compatibility and provider/error contracts", "status": "completed", "depends_on": ["T000"], "blocked_by": []},
-            {"task_id": "T002", "description": "Add MockProvider, sanitized fixtures and contract/call-count tests", "status": "pending", "depends_on": ["T001"], "blocked_by": []}
+            {"task_id": "T002", "description": "Add MockProvider, sanitized fixtures and contract/call-count tests", "status": "completed", "depends_on": ["T001"], "blocked_by": []}
           ]
         },
         {
@@ -235,7 +235,7 @@
     "passed": true,
     "errors": [],
     "warnings": [
-      "All 38 implementation tasks remain pending.",
+      "All 37 implementation tasks remain pending.",
       "Decision gates require reviewed owner decisions before affected work is finalized.",
       "T036 requires explicit sandbox authorization; release publication is not authorized by this plan."
     ]

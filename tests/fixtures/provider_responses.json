@@ -1,0 +1,29 @@
+{
+  "sku_availability": [
+    {
+      "name": "MockVmSize",
+      "region": "test-region",
+      "logicalZones": [1, 2],
+      "restrictions": []
+    }
+  ],
+  "quota_usage": [
+    {
+      "name": "mock-vcpu",
+      "currentValue": 4,
+      "limit": 16
+    }
+  ],
+  "zone_mappings": {
+    "test-region": [
+      {
+        "logical": 1,
+        "physical": "mock-physical-zone-a"
+      },
+      {
+        "logical": 2,
+        "physical": "mock-physical-zone-b"
+      }
+    ]
+  }
+}

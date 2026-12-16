@@ -4,10 +4,10 @@ metadata:
   last_updated: "2026-12-16"
 summary:
   total_tasks: 41
-  completed_tasks: 3
+  completed_tasks: 4
   in_progress_tasks: 0
-  pending_tasks: 38
-  completion_percentage: 7.3
+  pending_tasks: 37
+  completion_percentage: 9.8
 tasks:
   - task_id: T000
     description: "Build and verify the development wheel scaffold"
@@ -56,6 +56,27 @@ tasks:
     upstream_trace:
       plan_item: "1.1"
       requirements: ["REQ-001", "REQ-024", "REQ-025", "REQ-026"]
+  - task_id: T002
+    description: "Add MockProvider, sanitized fixtures, and provider contract tests"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/azext_capacity_fallback/providers/interface.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/providers/mock.py"
+        - file: "tests/fixtures/provider_responses.json"
+        - file: "tests/unit/test_provider_contract.py"
+    verification:
+      build_passed: true
+      test_results:
+        command: "python -m unittest discover -s tests/unit"
+        passed: 19
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "azdev style and wheel build passed; the wheel contains providers/mock.py. Pylance found no syntax errors in the changed Python files. azdev linter could not initialize because the isolated development environment lacks azure.cli.command_modules; it failed before linting extension code."
+    upstream_trace:
+      plan_item: "1.1"
+      requirements: ["REQ-001", "REQ-024", "REQ-025", "REQ-026"]
   - task_id: T003
     description: "Implement offline validation and package the plan schema"
     status: completed
@@ -79,11 +100,12 @@ tasks:
 pending_tasks:
   - task_id: T004
     description: "Verify invalid-plan exits at the CLI boundary"
-    blocked_by: [T002]
+    blocked_by: []
 untracked_changes: []
 validation:
   passed: true
   errors: []
   warnings:
     - "Provider-backed preflight, deployment execution, and decision-log rendering intentionally remain unavailable and exit 21 until their implementation tasks are complete."
+    - "azdev linter cannot initialize in the isolated development environment without azure.cli.command_modules."
   blocking_issues: []

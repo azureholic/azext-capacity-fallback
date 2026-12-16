@@ -143,7 +143,7 @@ and baseline CI passes without Azure access.
 
 - [x] T000 [Plan:1.1] Build and verify the development wheel scaffold under `src/capacity-fallback/` with Azure CLI preview and minimum-version metadata. Install from a local wheel in an isolated CLI configuration; no command or exit-code policy is established here. Depends: none.
 - [x] T001 [Plan:1.1] Register `az capacity-fallback preflight/deploy/explain` via `azext_capacity_fallback/{__init__.py,commands.py,_params.py,_help.py,custom.py}`, declare the tested CLI/Python matrix, and define the five Python provider operations in `providers/interface.py` without success-shaped stubs. Apply the resolved CLI process exit contract; do not override existing commands. Verified on Azure CLI 2.94.1 with bundled Python 3.14.10 and unit tests on Python 3.12.10; other matrix combinations remain unverified. Depends: T000.
-- [ ] T002 [Plan:1.1] Add `src/capacity-fallback/azext_capacity_fallback/providers/mock.py`, synthetic sanitized payloads in `tests/fixtures/`, and `tests/unit/test_provider_contract.py`; verify the Python protocol and count calls without credentials or network access. Depends: T001.
+- [x] T002 [Plan:1.1] Add `src/capacity-fallback/azext_capacity_fallback/providers/mock.py`, synthetic sanitized payloads in `tests/fixtures/`, and `tests/unit/test_provider_contract.py`; verify the Python protocol and count calls without credentials or network access. Verified with offline unit tests, azdev style/build, and wheel-content checks. Depends: T001.
 
 #### 1.2 Plan schema, loading, and validation
 
