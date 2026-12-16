@@ -104,7 +104,7 @@ through a reviewed change; never silently convert a proposal into policy.
 | Gate | Source / issue | Affected tasks and required outcome |
 | --- | --- | --- |
 | D01 | Section 16.2 vs 7.1: stop on quota or fall back; proposed automatic draft vs explicit draft flag | T019-T020: confirm default and how it is represented in the plan. T033-T034 preserve explicit draft behavior without deciding automatic emission. |
-| D02 | Sections 16.3/16.6: project license, repository home, publication ownership/channel | T039-T040: owner approves licensing/home and any chosen publication route. Local wheel build/install is independent of index listing. Imported MIT notices do not license azcap itself. |
+| D02 | Sections 16.3/16.6: repository home, publication ownership/channel; project license selected as [MIT](../../LICENSE) | T039-T040: owner approves home and any chosen publication route. Local wheel build/install is independent of index listing. Project licensing is resolved; imported MIT notices remain applicable to their respective material. |
 | D03 | Section 16.4: decision-log alignment with an external heatmap schema | T013-T014 may implement the documented v1 shape provisionally; T039 cannot freeze the public contract until alignment is accepted or explicitly deferred. Do not fetch internal schemas. |
 | D04 | Sections 6.1 and 6.3: size-specific zone sets, minimum count, and supersets-last ordering | T009-T010: confirm zone-set enumeration and tie-breaking, including differing unrestricted zones per SKU; do not invent larger-set preference semantics. |
 | D05 | Section 11 uses `templates/azcap-steps.yml`; section 12 uses `templates/azdo/azcap-steps.yml` | T024: confirm canonical deliverable and whether a forwarding compatibility template is required. |

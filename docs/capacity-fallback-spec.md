@@ -397,7 +397,7 @@ Each milestone = one PR with tests; no PR merges without passing CI.
 
 1. **Resolved by v0.2 direction:** ship a native Python Azure CLI extension, not a PowerShell module. A standalone executable or additional runtime is outside v1.
 2. Should `quota` failures trigger fallback to another region by default, or stop and push for a quota request (more aligned with "keep subscriptions that hold quota")? Proposed default: fallback allowed, but always emit the request draft.
-3. Licence and home: MIT under a personal org first, then propose for the Azure GitHub org once adopted?
+3. **Licence resolved:** [MIT](../LICENSE). Repository home and any future proposal for the Azure GitHub org remain open decisions.
 4. Should the decision log format be aligned with the capacity-signals file used by the partner capacity heatmap, so failed attempts can feed the capacity impact log directly? Needs the heatmap schema owner's input.
 5. VMSS Flexible orchestration with mixed sizes (instance mix) as an alternative to size fallback — include as a plan option in v2?
 6. Which wheel host and distribution channel should be used for publication: direct distribution, private index, or optional public index? The build/install contract does not authorize hosting or listing.
