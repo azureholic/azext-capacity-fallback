@@ -1,0 +1,36 @@
+"""Azure CLI argument registration."""
+
+
+def load_arguments(loader, command):
+    """Register arguments needed by the initial command contracts."""
+    with loader.argument_context("capacity-fallback preflight") as context:
+        context.argument(
+            "subscription", options_list=["--subscription"], type=str,
+            help="Name or ID of subscription.",
+        )
+        context.ignore("_subscription")
+        context.argument(
+            "plan", options_list=["--plan"], type=str, required=True,
+            help="Path to a YAML or JSON capacity plan.",
+        )
+
+    with loader.argument_context("capacity-fallback deploy") as context:
+        context.argument(
+            "subscription", options_list=["--subscription"], type=str,
+            help="Name or ID of subscription.",
+        )
+        context.ignore("_subscription")
+        context.argument(
+            "plan", options_list=["--plan"], type=str, required=True,
+            help="Path to a YAML or JSON capacity plan.",
+        )
+
+    with loader.argument_context("capacity-fallback explain") as context:
+        context.argument(
+            "log", options_list=["--log"], type=str, required=True,
+            help="Path to an azcap decision log.",
+        )
+        context.argument(
+            "markdown_file", options_list=["--markdown-file"], type=str, required=True,
+            help="Markdown report destination.",
+        )

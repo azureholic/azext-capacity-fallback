@@ -14,9 +14,9 @@ confirmed only by deployment or a capacity reservation.**
 
 ## Project status
 
-Development wheel packaging and the offline capacity plan loader are in place.
-The commands and integrations below are **not implemented yet**, and there is
-no released wheel.
+Development wheel packaging, plan validation, and Azure CLI command registration
+are in place. The capacity provider, placement checks, deployment fallback, and
+integrations are **not implemented yet**, and there is no released wheel.
 
 Start with the [specification](docs/capacity-fallback-spec.md) for requirements,
 acceptance criteria, and open questions, then the
@@ -41,7 +41,8 @@ The core will not require PowerShell or another Azure CLI extension.
 
 ## Intended command interface
 
-These commands are **not implemented yet**:
+These command names and help are available from an installed development wheel;
+the underlying placement and reporting operations are still in development:
 
 | Command | Intended purpose |
 | --- | --- |
@@ -68,8 +69,9 @@ az extension add --source <wheel-path-or-URL>
 ```
 
 Private or public extension-index publication is optional and separately
-authorized. The tested Azure CLI/Python compatibility matrix will be established
-during the core-skeleton milestone.
+authorized. The development wheel declares Azure CLI core 2.94.1+ and Python
+3.11+; verified locally so far on Azure CLI 2.94.1 with Python 3.14.10 on
+Windows. Other CLI/Python/platform combinations have not yet been verified.
 
 ## Safety requirements
 

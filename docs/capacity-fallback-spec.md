@@ -159,6 +159,25 @@ and before validation. Missing or empty variables fail validation; substituted
 text is not re-parsed as YAML or JSON. Supply `subscriptionId`, when present, as
 a UUID. Ranked lists and optional settings are preserved as supplied.
 
+### CLI process exit contract
+
+The CLI boundary preserves these process exit codes:
+
+| Exit | Meaning |
+|---:|---|
+| 0 | Command completed successfully. |
+| 2 | Invalid plan or command input. |
+| 10 | Pre-flight completed, but no candidate passed access, quota, and zone checks. |
+| 11 | Deployment exhausted its eligible candidates. |
+| 20 | A wrapped deployment failed with a STOP/non-capacity error, including policy, authentication, template, or unknown errors. |
+| 21 | A provider/API, CLI infrastructure, capacity-probe, or output I/O operation failed. |
+
+Commands report expected input and provider failures through the CLI boundary;
+the pure engine does not exit the process. Provider, API, infrastructure, and
+output failures must not be reported as a successful result or as exhausted
+capacity. Preserve useful sanitized diagnostics on stderr. Other unexpected
+errors remain nonzero CLI failures and must not be converted to an outcome.
+
 ## 6. Pre-flight (`az capacity-fallback preflight`)
 
 ### 6.1 Candidate expansion
@@ -364,7 +383,7 @@ When outcome is `exhausted` or blocked by quota, generate `azcap-request-draft.m
 9. README explains, in the first screen: quota ≠ access ≠ capacity, and that pre-flight does not prove capacity.
 10. Works against a non-public Azure cloud endpoint configured via `az cloud set` (mocked test).
 11. A built wheel installs from a local path into an isolated extension directory, exposes all three `az capacity-fallback` commands/help, declares CLI compatibility, and finds its schemas/data outside the repository working directory. It requires no PowerShell or other extension and does not replace existing commands.
-12. Real CLI-boundary tests preserve exits 0/2/10/11/20, global `--output`/`--query`, a parseable structured result, offline explain/help, and the wrapped command's argument remainder after `--`; diagnostics and child output never corrupt machine-readable stdout.
+12. Real CLI-boundary tests preserve exits 0/2/10/11/20/21, global `--output`/`--query`, a parseable structured result, offline explain/help, and the wrapped command's argument remainder after `--`; diagnostics and child output never corrupt machine-readable stdout.
 13. Ordinary CI cannot contact Azure even if a scenario recording is absent or live-test environment variables are present; missing required recordings fail explicitly and live suites require independent opt-in.
 
 ## 14. Milestones (suggested Copilot task breakdown)

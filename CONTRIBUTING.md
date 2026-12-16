@@ -6,9 +6,10 @@ Keep discussions respectful, constructive, and inclusive.
 
 ## Before you start
 
-The development wheel and offline capacity plan loader are available. The
-Azure CLI commands, CI, and integrations are not implemented yet; do not treat
-planned commands or unchecked tasks as delivered functionality.
+The development wheel, plan loader, and command/help registration are
+available. Provider calls, placement evaluation, deployment fallback, CI, and
+integrations are not complete; do not treat planned command operations or
+unchecked tasks as delivered functionality.
 
 Read:
 
@@ -69,8 +70,10 @@ From the repository root in an isolated Python environment with `build`
 installed, run `python -m build --wheel src/capacity-fallback`. This produces a
 local development wheel for packaging checks, not a release or a working CLI.
 For CLI checks, use a temporary `AZURE_CONFIG_DIR` and `AZURE_EXTENSION_DIR`.
-The scaffold requires Azure CLI core 2.94.1 or later and Python 3.11 or later;
-the full command compatibility matrix remains part of M1.
+The development wheel requires Azure CLI core 2.94.1 or later and Python 3.11
+or later. It has been exercised locally with Azure CLI 2.94.1 and Python
+3.14.10 on Windows; other supported runtime and platform combinations remain
+unverified.
 
 See the [extension development design](docs/capacity-fallback-spec.md#41-extension-development)
 for azdev setup. Build tools are not needed for documentation changes.

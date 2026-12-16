@@ -111,7 +111,7 @@ through a reviewed change; never silently convert a proposal into policy.
 | D06 | Section 7.4 requires deployment-created resource evidence, but section 10 lists no deployment-operations/cleanup methods | T021-T022: agree on the minimal provider contract and trustworthy ownership evidence for supported deployment tools. Never guess cleanup targets for arbitrary commands. |
 | D07 | Section 8 leaves multi-zone probe quantity, release timing, and failure/interruption retention underspecified | T029-T030: confirm probe lifecycle and unsupported-case outcome/logging. Do not claim proof after a skipped or unsupported probe. |
 | D08 | AC1's fixed request budget vs potentially paginated public API responses | T007-T008: document which calls the budget measures and confirm paging behavior; the simple three-region/two-size fixture must still meet AC1. Do not silently drop restricted SKUs or pages. |
-| D09 | Sections 6.4, 9.1, and AC12 require exact CLI process exits; infrastructure/API/output-write failure mappings remain incomplete | T001-T004 establish the CLI-boundary error contract before shipping those paths; do not collapse exits to a generic CLI code or map unexpected failures to successful/exhausted-capacity results. |
+| D09 | Sections 6.4, 9.1, and AC12: resolved CLI process exit contract | Exit 21 identifies provider/API, CLI infrastructure, capacity-probe, and output I/O failures. Keep input errors at 2, deployment STOP at 20, and exits 0/10/11 unchanged; unexpected errors remain nonzero and explicit. The engine does not exit the process. |
 
 Source section 16.1 is resolved by the requested native Python Azure CLI
 extension direction. A standalone executable is outside v1. VMSS Flexible
@@ -142,7 +142,7 @@ and baseline CI passes without Azure access.
 **Requirements:** REQ-001, REQ-024, REQ-025, REQ-026.
 
 - [x] T000 [Plan:1.1] Build and verify the development wheel scaffold under `src/capacity-fallback/` with Azure CLI preview and minimum-version metadata. Install from a local wheel in an isolated CLI configuration; no command or exit-code policy is established here. Depends: none.
-- [ ] T001 [Plan:1.1] Register `az capacity-fallback preflight/deploy/explain` via `azext_capacity_fallback/{__init__.py,commands.py,_params.py,_help.py,custom.py}`, declare the tested CLI/Python matrix, and define the five Python provider operations in `providers/interface.py` without success-shaped stubs. Establish CLI process exit/error contracts after D09; do not override existing commands. Depends: T000. Gates: D09.
+- [x] T001 [Plan:1.1] Register `az capacity-fallback preflight/deploy/explain` via `azext_capacity_fallback/{__init__.py,commands.py,_params.py,_help.py,custom.py}`, declare the tested CLI/Python matrix, and define the five Python provider operations in `providers/interface.py` without success-shaped stubs. Apply the resolved CLI process exit contract; do not override existing commands. Verified on Azure CLI 2.94.1 with bundled Python 3.14.10 and unit tests on Python 3.12.10; other matrix combinations remain unverified. Depends: T000.
 - [ ] T002 [Plan:1.1] Add `src/capacity-fallback/azext_capacity_fallback/providers/mock.py`, synthetic sanitized payloads in `tests/fixtures/`, and `tests/unit/test_provider_contract.py`; verify the Python protocol and count calls without credentials or network access. Depends: T001.
 
 #### 1.2 Plan schema, loading, and validation
@@ -376,9 +376,9 @@ README.md
 - Do not parallelize edits to shared schemas, provider contracts, reason-code
   docs, or CI without coordinating ownership.
 - Decision gates block affected behaviors, not unrelated extraction or setup
-  work. The native wheel scaffold and pure plan loader do not assign CLI exits
-  or establish Azure behavior. T036 and publication require external
-  authorization, not an automatic cloud setup task.
+  work. The native wheel scaffold and pure plan loader do not establish Azure
+  behavior. T036 and publication require external authorization, not an
+  automatic cloud setup task.
 
 ## Verification Strategy
 
@@ -423,7 +423,7 @@ Testcontainers, database, or fabricated rewrite test baseline is needed.
 | AC9 | First-screen quota/access/capacity distinction and pre-flight disclaimer | T006, T037, T038 |
 | AC10 | Active non-public-cloud endpoint exercised by mocks | T008, T035 |
 | AC11 | Isolated wheel install, commands/help, metadata, packaged resources and no command replacement/runtime coupling | T006, T035, T040 |
-| AC12 | Actual CLI exits/output/query, offline explain/help and wrapped argument remainder | T004, T014, T018, T020, T032, T038 |
+| AC12 | Actual CLI exits 0/2/10/11/20/21, output/query, offline explain/help and wrapped argument remainder | T004, T014, T018, T020, T032, T038 |
 | AC13 | Missing recordings/live environment flags cannot trigger Azure access in ordinary CI | T005, T008, T035 |
 
 ## Requirement Mapping
