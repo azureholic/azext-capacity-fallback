@@ -102,9 +102,11 @@ The [implementation plan](docs/implementation-plan/plan.md) organizes work into:
 5. Optional ODCR probes, explanations, and escalation drafts.
 6. Hardening, sandbox validation, and release-wheel preparation.
 
-Read the [contributor instructions](.github/copilot-instructions.md) before
-making changes. Keep work small and aligned with the specification; resolve
-applicable decision gates before implementation.
+Read the [contribution guide](CONTRIBUTING.md) and
+[contributor instructions](.github/copilot-instructions.md) before making
+changes. Keep work small and aligned with the specification; resolve applicable
+decision gates before implementation. Report vulnerabilities through the
+[security policy](SECURITY.md), not public bug reports.
 
 The planned validation stack is Python `unittest` and azdev style, linter,
 guarded offline command tests, and wheel checks. It is not implemented yet.
