@@ -1,0 +1,209 @@
+{
+  "metadata": {
+    "generated": "2026-12-16",
+    "source_spec": "docs/capacity-fallback-spec.md",
+    "source_spec_version": "0.2",
+    "target_plan": "docs/implementation-plan/plan.md",
+    "requirement_ids": "Local planning aliases; the source spec has no REQ IDs.",
+    "status": "extracted-backlog-not-approved",
+    "format": "JSON-compatible YAML"
+  },
+  "summary": {
+    "total_requirements": 27,
+    "covered_requirements": 27,
+    "missing_requirements": 0,
+    "coverage_percentage": 100.0
+  },
+  "requirements": [
+    {
+      "req_id": "REQ-001",
+      "req_description": "Native Python Azure CLI extension commands and pure core/provider boundaries",
+      "source_sections": ["4", "10", "12", "15"],
+      "plan_mapping": {"items": [{"item_id": "1.1"}, {"item_id": "1.3"}, {"item_id": "6.1"}, {"item_id": "6.3"}]}
+    },
+    {
+      "req_id": "REQ-002",
+      "req_description": "YAML/JSON schema validation, environment substitution and invalid-input exit 2",
+      "source_sections": ["5"],
+      "plan_mapping": {"items": [{"item_id": "1.2"}]}
+    },
+    {
+      "req_id": "REQ-003",
+      "req_description": "Config-driven policy and VM-only extensible plan fields",
+      "source_sections": ["3", "5", "7.3", "8", "10"],
+      "plan_mapping": {"items": [{"item_id": "1.2"}, {"item_id": "5.1"}]}
+    },
+    {
+      "req_id": "REQ-004",
+      "req_description": "SKU access, region/zone restrictions, QuotaId and unknown size",
+      "source_sections": ["6.2"],
+      "plan_mapping": {"items": [{"item_id": "2.1"}, {"item_id": "2.3"}]}
+    },
+    {
+      "req_id": "REQ-005",
+      "req_description": "Derived vCPUs/family, family/regional quotas, shortfalls and headroom warnings",
+      "source_sections": ["5", "6.2"],
+      "plan_mapping": {"items": [{"item_id": "2.3"}]}
+    },
+    {
+      "req_id": "REQ-006",
+      "req_description": "All zone modes, unrestricted zones and subscription-specific physical mappings",
+      "source_sections": ["6.2", "6.3"],
+      "plan_mapping": {"items": [{"item_id": "2.1"}, {"item_id": "2.2"}, {"item_id": "2.4"}]}
+    },
+    {
+      "req_id": "REQ-007",
+      "req_description": "Ranked configurable fallback, determinism and hard residency boundary",
+      "source_sections": ["3", "6.1", "7.1"],
+      "plan_mapping": {"items": [{"item_id": "2.2"}, {"item_id": "3.3"}, {"item_id": "6.1"}]}
+    },
+    {
+      "req_id": "REQ-008",
+      "req_description": "Per-run cache, request budget and active-cloud endpoints",
+      "source_sections": ["6.2", "10", "13"],
+      "plan_mapping": {"items": [{"item_id": "2.1"}, {"item_id": "6.1"}]}
+    },
+    {
+      "req_id": "REQ-009",
+      "req_description": "Read-only pre-flight, first viable output, blocker summary, disclaimer and exits 0/10",
+      "source_sections": ["6.4"],
+      "plan_mapping": {"items": [{"item_id": "2.3"}, {"item_id": "2.4"}]}
+    },
+    {
+      "req_id": "REQ-010",
+      "req_description": "Parameter mapping and ARM/Bicep/Terraform file and placeholder formats",
+      "source_sections": ["5", "7"],
+      "plan_mapping": {"items": [{"item_id": "2.4"}, {"item_id": "3.2"}]}
+    },
+    {
+      "req_id": "REQ-011",
+      "req_description": "Documented data-driven nested ARM/Terraform error classification",
+      "source_sections": ["7.2"],
+      "plan_mapping": {"items": [{"item_id": "3.1"}]}
+    },
+    {
+      "req_id": "REQ-012",
+      "req_description": "Retry/backoff, global attempt budget, suppression and exits 0/11/20",
+      "source_sections": ["7.1"],
+      "plan_mapping": {"items": [{"item_id": "3.3"}]}
+    },
+    {
+      "req_id": "REQ-013",
+      "req_description": "Wrapped command capture, skip-preflight and explicit region overrides",
+      "source_sections": ["7", "7.3"],
+      "plan_mapping": {"items": [{"item_id": "3.2"}, {"item_id": "3.3"}]}
+    },
+    {
+      "req_id": "REQ-014",
+      "req_description": "Failed-attempt ownership, default leave, dual cleanup opt-in and no resource-group deletion",
+      "source_sections": ["7.4"],
+      "plan_mapping": {"items": [{"item_id": "3.4"}]}
+    },
+    {
+      "req_id": "REQ-015",
+      "req_description": "Schema-valid auditable log and privacy across captured output, fixtures and utilities",
+      "source_sections": ["9.1", "15"],
+      "plan_mapping": {"items": [{"item_id": "2.4"}, {"item_id": "3.2"}, {"item_id": "5.2"}, {"item_id": "5.3"}, {"item_id": "6.1"}]}
+    },
+    {
+      "req_id": "REQ-016",
+      "req_description": "Optional billed ODCR, warnings, verified support data, release/keep and truthful proof",
+      "source_sections": ["8"],
+      "plan_mapping": {"items": [{"item_id": "5.1"}]}
+    },
+    {
+      "req_id": "REQ-017",
+      "req_description": "Offline Markdown explain command",
+      "source_sections": ["9.2"],
+      "plan_mapping": {"items": [{"item_id": "5.2"}]}
+    },
+    {
+      "req_id": "REQ-018",
+      "req_description": "Optional human-reviewed escalation draft with all required fields",
+      "source_sections": ["9.3"],
+      "plan_mapping": {"items": [{"item_id": "5.3"}]}
+    },
+    {
+      "req_id": "REQ-019",
+      "req_description": "Thin Actions/ADO adapters, caller-owned OIDC, stable outputs and summary",
+      "source_sections": ["9.1", "11"],
+      "plan_mapping": {"items": [{"item_id": "4.1"}, {"item_id": "4.3"}]}
+    },
+    {
+      "req_id": "REQ-020",
+      "req_description": "Parameterized Bicep/Terraform examples and pre-flight-only external data source",
+      "source_sections": ["11"],
+      "plan_mapping": {"items": [{"item_id": "4.2"}]}
+    },
+    {
+      "req_id": "REQ-021",
+      "req_description": "Example azd preprovision placement handoff without application scaffolding",
+      "source_sections": ["11"],
+      "plan_mapping": {"items": [{"item_id": "4.3"}]}
+    },
+    {
+      "req_id": "REQ-022",
+      "req_description": "Mocked CI, focused regression coverage and opt-in Reader/sandbox validation",
+      "source_sections": ["12", "13", "14"],
+      "plan_mapping": {"items": [{"item_id": "1.3"}, {"item_id": "6.1"}, {"item_id": "6.3"}]}
+    },
+    {
+      "req_id": "REQ-023",
+      "req_description": "Public-safe docs, concepts/FAQ/reasons and first-screen limitations",
+      "source_sections": ["2", "9", "12", "13", "14", "15", "17"],
+      "plan_mapping": {"items": [{"item_id": "1.3"}, {"item_id": "6.2"}]}
+    },
+    {
+      "req_id": "REQ-024",
+      "req_description": "Preserve non-goals/open questions and six tested milestone PRs",
+      "source_sections": ["2", "14", "16"],
+      "plan_mapping": {"items": [{"item_id": "1.1"}, {"item_id": "6.3"}]}
+    },
+    {
+      "req_id": "REQ-025",
+      "req_description": "Installable extension wheel, packaged data/metadata, source upgrades and optional index distribution",
+      "source_sections": ["4.1", "4.2", "12", "13"],
+      "plan_mapping": {"items": [{"item_id": "1.1"}, {"item_id": "4.1"}, {"item_id": "4.3"}, {"item_id": "6.2"}, {"item_id": "6.3"}]}
+    },
+    {
+      "req_id": "REQ-026",
+      "req_description": "Native CLI help/output/query, exact exits, offline explain and argument remainder",
+      "source_sections": ["4", "6.4", "7", "9.2", "13"],
+      "plan_mapping": {"items": [{"item_id": "1.1"}, {"item_id": "2.4"}, {"item_id": "3.2"}, {"item_id": "6.1"}]}
+    },
+    {
+      "req_id": "REQ-027",
+      "req_description": "Offline azdev CI cannot implicitly contact Azure on missing recordings or live flags",
+      "source_sections": ["4.1", "13"],
+      "plan_mapping": {"items": [{"item_id": "1.3"}, {"item_id": "6.1"}]}
+    }
+  ],
+  "acceptance_criteria": [
+    {"ac_id": "AC1", "source_section": "13.1", "tasks": ["T008", "T014", "T035"]},
+    {"ac_id": "AC2", "source_section": "13.2", "tasks": ["T036"], "external_prerequisite": "Authorized sandbox with existing Reader-only identity"},
+    {"ac_id": "AC3", "source_section": "13.3", "tasks": ["T016", "T035"]},
+    {"ac_id": "AC4", "source_section": "13.4", "tasks": ["T010", "T020", "T035"]},
+    {"ac_id": "AC5", "source_section": "13.5", "tasks": ["T020", "T035"]},
+    {"ac_id": "AC6", "source_section": "13.6", "tasks": ["T014", "T035"]},
+    {"ac_id": "AC7", "source_section": "13.7", "tasks": ["T010", "T020", "T035"]},
+    {"ac_id": "AC8", "source_section": "13.8", "tasks": ["T028", "T035"]},
+    {"ac_id": "AC9", "source_section": "13.9", "tasks": ["T006", "T037", "T038"]},
+    {"ac_id": "AC10", "source_section": "13.10", "tasks": ["T008", "T035"]},
+    {"ac_id": "AC11", "source_section": "13.11", "tasks": ["T006", "T035", "T040"]},
+    {"ac_id": "AC12", "source_section": "13.12", "tasks": ["T004", "T014", "T018", "T020", "T032", "T038"]},
+    {"ac_id": "AC13", "source_section": "13.13", "tasks": ["T005", "T008", "T035"]}
+  ],
+  "missing_requirements": [],
+  "orphan_plan_items": [],
+  "validation": {
+    "scope": "Planned traceability only; not implementation correctness, policy approval or release readiness",
+    "passed": true,
+    "errors": [],
+    "warnings": [
+      "Source is draft v0.2 with the requested native Python Azure CLI extension direction; planning aliases do not amend it.",
+      "Nine decision gates remain open; see plan.md.",
+      "No implementation or acceptance tests have been executed.",
+      "Live sandbox operations and release publication require separate authorization."
+    ]
+  }
+}

@@ -1,0 +1,242 @@
+{
+  "metadata": {
+    "generated": "2026-12-16",
+    "source_plan": "docs/implementation-plan/plan.md",
+    "source_spec_version": "0.2",
+    "target_tasks": "docs/implementation-plan/plan.md#implementation-steps",
+    "status": "extracted-backlog-not-approved",
+    "format": "JSON-compatible YAML",
+    "dependency_rule": "All depends_on tasks and blocked_by decisions must be satisfied; blockers propagate transitively."
+  },
+  "summary": {
+    "total_plan_items": 20,
+    "covered_plan_items": 20,
+    "missing_plan_items": 0,
+    "coverage_percentage": 100.0,
+    "total_tasks_generated": 40,
+    "orphan_tasks": 0
+  },
+  "decision_gates": [
+    {"id": "D01", "description": "Quota stop/fallback default and automatic escalation draft policy", "directly_blocks": ["T019"]},
+    {"id": "D02", "description": "Project licensing, repository home, publication ownership and optional distribution channel", "directly_blocks": ["T039"]},
+    {"id": "D03", "description": "Accept or explicitly defer external log-schema alignment before contract freeze", "directly_blocks": ["T039"]},
+    {"id": "D04", "description": "Size-specific zone enumeration, minimum count and supersets-last ordering", "directly_blocks": ["T009"]},
+    {"id": "D05", "description": "Canonical Azure DevOps template path and optional compatibility template", "directly_blocks": ["T024"]},
+    {"id": "D06", "description": "Provider cleanup operations and trustworthy failed-attempt ownership evidence", "directly_blocks": ["T021"]},
+    {"id": "D07", "description": "Multi-zone probe quantities, release/failure lifecycle and unsupported outcomes", "directly_blocks": ["T029"]},
+    {"id": "D08", "description": "Pagination and exact request-budget accounting", "directly_blocks": ["T007"]},
+    {"id": "D09", "description": "Explicit CLI process exit/error contracts, including API/output-write failures", "directly_blocks": ["T001"]}
+  ],
+  "phases": [
+    {
+      "phase_id": "M1",
+      "phase_name": "Core skeleton and foundations",
+      "items": [
+        {
+          "item_id": "1.1", "description": "Extension, CLI and provider contracts",
+          "tasks": [
+            {"task_id": "T001", "description": "Scaffold native extension wheel/loader/help, CLI/Python compatibility and provider/error contracts", "status": "pending", "depends_on": [], "blocked_by": ["D09"]},
+            {"task_id": "T002", "description": "Add MockProvider, sanitized fixtures and contract/call-count tests", "status": "pending", "depends_on": ["T001"], "blocked_by": []}
+          ]
+        },
+        {
+          "item_id": "1.2", "description": "Plan schema, loading and validation",
+          "tasks": [
+            {"task_id": "T003", "description": "Implement packaged plan schema and YAML/JSON loader with subscription conflict validation", "status": "pending", "depends_on": ["T001"], "blocked_by": []},
+            {"task_id": "T004", "description": "Test malformed/invalid plans, substitutions, subscription conflicts and actual CLI exit 2", "status": "pending", "depends_on": ["T002", "T003"], "blocked_by": []}
+          ]
+        },
+        {
+          "item_id": "1.3", "description": "Baseline CI and contributor entry point",
+          "tasks": [
+            {"task_id": "T005", "description": "Add least-privilege Python/azdev/schema/wheel CI with fail-closed offline tests", "status": "pending", "depends_on": ["T004"], "blocked_by": []},
+            {"task_id": "T006", "description": "Add README/azdev setup and isolated wheel/command/help/metadata/resource checks", "status": "pending", "depends_on": ["T005"], "blocked_by": []}
+          ]
+        }
+      ]
+    },
+    {
+      "phase_id": "M2",
+      "phase_name": "Read-only pre-flight",
+      "items": [
+        {
+          "item_id": "2.1", "description": "Azure provider, discovery and run cache",
+          "tasks": [
+            {"task_id": "T007", "description": "Implement authenticated in-process read-only clients/REST, active cloud, paging and caches", "status": "pending", "depends_on": ["T002"], "blocked_by": ["D08"]},
+            {"task_id": "T008", "description": "Mock provider transports and test errors/restrictions/paging/caches/budgets/clouds without subprocess/network access", "status": "pending", "depends_on": ["T007"], "blocked_by": []}
+          ]
+        },
+        {
+          "item_id": "2.2", "description": "Deterministic candidate and zone expansion",
+          "tasks": [
+            {"task_id": "T009", "description": "Implement configurable ranked candidate/zone expansion inside residency boundaries", "status": "pending", "depends_on": ["T004", "T007"], "blocked_by": ["D04"]},
+            {"task_id": "T010", "description": "Test zone-specific order, alternate fallback order and seeded residency/determinism", "status": "pending", "depends_on": ["T009"], "blocked_by": []}
+          ]
+        },
+        {
+          "item_id": "2.3", "description": "Access, quota and feasibility evaluation",
+          "tasks": [
+            {"task_id": "T011", "description": "Implement C1-C3, derived quota demand, warnings and ordered pre-flight results", "status": "pending", "depends_on": ["T004", "T007", "T009"], "blocked_by": []},
+            {"task_id": "T012", "description": "Test all pre-flight reasons, quota/warning boundaries, summaries and exits 0/10", "status": "pending", "depends_on": ["T011"], "blocked_by": []}
+          ]
+        },
+        {
+          "item_id": "2.4", "description": "Parameter writers and private decision logs",
+          "tasks": [
+            {"task_id": "T013", "description": "Implement packaged provisional schema/resources, privacy, parameter files and structured CLI results", "status": "pending", "depends_on": ["T003", "T011"], "blocked_by": [], "notes": "D03 blocks final contract freeze, not provisional implementation."},
+            {"task_id": "T014", "description": "Test installed schemas/formats/privacy, CLI output/query, process exits and full pre-flight budget", "status": "pending", "depends_on": ["T008", "T010", "T012", "T013"], "blocked_by": []}
+          ]
+        }
+      ]
+    },
+    {
+      "phase_id": "M3",
+      "phase_name": "Deployment runner and safe fallback",
+      "items": [
+        {
+          "item_id": "3.1", "description": "Documented error data and pure classifier",
+          "tasks": [
+            {"task_id": "T015", "description": "Verify Learn behavior and implement packaged data-driven nested CLI/SDK/Terraform classifier", "status": "pending", "depends_on": ["T001"], "blocked_by": []},
+            {"task_id": "T016", "description": "Test every code/row, nested payloads, conditional quota and STOP cases", "status": "pending", "depends_on": ["T015"], "blocked_by": []}
+          ]
+        },
+        {
+          "item_id": "3.2", "description": "Placement rendering and command execution",
+          "tasks": [
+            {"task_id": "T017", "description": "Render placement/overrides/file mode and register wrapped CLI argument remainder", "status": "pending", "depends_on": ["T004", "T013"], "blocked_by": []},
+            {"task_id": "T018", "description": "Test actual CLI remainder/quoting, safe subprocess capture and diagnostics isolated from structured stdout", "status": "pending", "depends_on": ["T017"], "blocked_by": []}
+          ]
+        },
+        {
+          "item_id": "3.3", "description": "Bounded fallback state machine",
+          "tasks": [
+            {"task_id": "T019", "description": "Implement bounded runner and reviewed quota behavior with exact CLI process exits", "status": "pending", "depends_on": ["T014", "T016", "T018"], "blocked_by": ["D01"]},
+            {"task_id": "T020", "description": "Test exact attempts/delays/transitions, STOP/exhaustion/order and actual CLI exit codes", "status": "pending", "depends_on": ["T019"], "blocked_by": []}
+          ]
+        },
+        {
+          "item_id": "3.4", "description": "Partial-failure evidence and cleanup",
+          "tasks": [
+            {"task_id": "T021", "description": "Implement reviewed provider ownership evidence and dual-opt-in cleanup/leave behavior", "status": "pending", "depends_on": ["T007", "T018", "T019"], "blocked_by": ["D06"]},
+            {"task_id": "T022", "description": "Test cleanup authorization, resource ownership, failure visibility and no RG deletion", "status": "pending", "depends_on": ["T021"], "blocked_by": []}
+          ]
+        }
+      ]
+    },
+    {
+      "phase_id": "M4",
+      "phase_name": "Thin integrations",
+      "items": [
+        {
+          "item_id": "4.1", "description": "GitHub composite action and Azure DevOps template",
+          "tasks": [
+            {"task_id": "T023", "description": "Implement composite action with explicit wheel/version and safe CLI inputs/outputs/exits", "status": "pending", "depends_on": ["T020", "T022"], "blocked_by": []},
+            {"task_id": "T024", "description": "Implement agreed Azure DevOps template and explicit extension prerequisites without index changes", "status": "pending", "depends_on": ["T020", "T022"], "blocked_by": ["D05"]}
+          ]
+        },
+        {
+          "item_id": "4.2", "description": "Bicep and Terraform examples",
+          "tasks": [
+            {"task_id": "T025", "description": "Add parameterized IaC examples and Python helper invoking pre-flight-only extension commands", "status": "pending", "depends_on": ["T014", "T018", "T020"], "blocked_by": []},
+            {"task_id": "T026", "description": "Validate adapter handoff, formats, overrides and no apply from external data", "status": "pending", "depends_on": ["T025"], "blocked_by": []}
+          ]
+        },
+        {
+          "item_id": "4.3", "description": "azd hook and adapter smoke checks",
+          "tasks": [
+            {"task_id": "T027", "description": "Add shell-launched Python azd hook invoking the az extension for placement handoff", "status": "pending", "depends_on": ["T014"], "blocked_by": []},
+            {"task_id": "T028", "description": "Smoke-test adapters against an isolated installed wheel with MockProvider and no login/index changes", "status": "pending", "depends_on": ["T023", "T024", "T026", "T027"], "blocked_by": []}
+          ]
+        }
+      ]
+    },
+    {
+      "phase_id": "M5",
+      "phase_name": "Optional probes and reporting utilities",
+      "items": [
+        {
+          "item_id": "5.1", "description": "Opt-in ODCR lifecycle",
+          "tasks": [
+            {"task_id": "T029", "description": "Verify/package ODCR support data and implement approved in-process warning/opt-in/probe lifecycle", "status": "pending", "depends_on": ["T007", "T014", "T020"], "blocked_by": ["D07"]},
+            {"task_id": "T030", "description": "Test supported/unsupported probes, ownership, retention and Reader-only isolation", "status": "pending", "depends_on": ["T029"], "blocked_by": []}
+          ]
+        },
+        {
+          "item_id": "5.2", "description": "Offline explain command",
+          "tasks": [
+            {"task_id": "T031", "description": "Implement offline explain writing an explicit Markdown file and returning structured CLI metadata", "status": "pending", "depends_on": ["T013"], "blocked_by": []},
+            {"task_id": "T032", "description": "Test explain outcomes/privacy/order and offline CLI output/query separate from Markdown", "status": "pending", "depends_on": ["T031"], "blocked_by": []}
+          ]
+        },
+        {
+          "item_id": "5.3", "description": "Human-reviewed escalation draft",
+          "tasks": [
+            {"task_id": "T033", "description": "Implement explicit escalation draft generation with required fields and no filing", "status": "pending", "depends_on": ["T013", "T020"], "blocked_by": []},
+            {"task_id": "T034", "description": "Test draft trigger/flag combinations, field completeness, privacy and offline behavior", "status": "pending", "depends_on": ["T033"], "blocked_by": []}
+          ]
+        }
+      ]
+    },
+    {
+      "phase_id": "M6",
+      "phase_name": "Hardening, documentation and release readiness",
+      "items": [
+        {
+          "item_id": "6.1", "description": "Acceptance matrix and opt-in sandbox suites",
+          "tasks": [
+            {"task_id": "T035", "description": "Exercise mocked AC1/AC3-AC13 including CLI/wheel contracts and missing-recording/live-flag safety", "status": "pending", "depends_on": ["T028", "T030", "T032", "T034"], "blocked_by": []},
+            {"task_id": "T036", "description": "Add/run authorized Reader-only integration and separately gated lifecycle checks", "status": "pending", "depends_on": ["T035"], "blocked_by": [], "external_prerequisites": ["Explicit opt-in", "Designated sandbox subscription", "Existing appropriate identities", "Separate cost/scope authorization for mutations"]}
+          ]
+        },
+        {
+          "item_id": "6.2", "description": "Complete user and operator documentation",
+          "tasks": [
+            {"task_id": "T037", "description": "Complete concepts/CLI/safety/integration docs and direct-wheel upgrade plus optional index guidance", "status": "pending", "depends_on": ["T028", "T030", "T032", "T034"], "blocked_by": []},
+            {"task_id": "T038", "description": "Validate help/output/query/remainder/Markdown and documented offline CLI examples against process behavior", "status": "pending", "depends_on": ["T035", "T037"], "blocked_by": []}
+          ]
+        },
+        {
+          "item_id": "6.3", "description": "Contract freeze and v1 package readiness",
+          "tasks": [
+            {"task_id": "T039", "description": "Record AC1-AC13/decision/license/channel evidence and freeze approved packaged contracts", "status": "pending", "depends_on": ["T036", "T038"], "blocked_by": ["D02", "D03"]},
+            {"task_id": "T040", "description": "Build/install/source-upgrade 1.0.0 wheel in isolation and prepare manual publication instructions", "status": "pending", "depends_on": ["T039"], "blocked_by": [], "notes": "Publishing wheels, index PRs, tags or releases requires separate authorization."}
+          ]
+        }
+      ]
+    }
+  ],
+  "missing_plan_items": [],
+  "orphan_tasks": [],
+  "upstream_trace": [
+    {"plan_item": "1.1", "source_requirements": ["REQ-001", "REQ-024", "REQ-025", "REQ-026"], "tasks": ["T001", "T002"]},
+    {"plan_item": "1.2", "source_requirements": ["REQ-002", "REQ-003"], "tasks": ["T003", "T004"]},
+    {"plan_item": "1.3", "source_requirements": ["REQ-001", "REQ-022", "REQ-023", "REQ-027"], "tasks": ["T005", "T006"]},
+    {"plan_item": "2.1", "source_requirements": ["REQ-004", "REQ-006", "REQ-008"], "tasks": ["T007", "T008"]},
+    {"plan_item": "2.2", "source_requirements": ["REQ-006", "REQ-007"], "tasks": ["T009", "T010"]},
+    {"plan_item": "2.3", "source_requirements": ["REQ-004", "REQ-005", "REQ-009"], "tasks": ["T011", "T012"]},
+    {"plan_item": "2.4", "source_requirements": ["REQ-006", "REQ-009", "REQ-010", "REQ-015", "REQ-026"], "tasks": ["T013", "T014"]},
+    {"plan_item": "3.1", "source_requirements": ["REQ-011"], "tasks": ["T015", "T016"]},
+    {"plan_item": "3.2", "source_requirements": ["REQ-010", "REQ-013", "REQ-015", "REQ-026"], "tasks": ["T017", "T018"]},
+    {"plan_item": "3.3", "source_requirements": ["REQ-007", "REQ-012", "REQ-013"], "tasks": ["T019", "T020"]},
+    {"plan_item": "3.4", "source_requirements": ["REQ-014"], "tasks": ["T021", "T022"]},
+    {"plan_item": "4.1", "source_requirements": ["REQ-019", "REQ-025"], "tasks": ["T023", "T024"]},
+    {"plan_item": "4.2", "source_requirements": ["REQ-020"], "tasks": ["T025", "T026"]},
+    {"plan_item": "4.3", "source_requirements": ["REQ-019", "REQ-021", "REQ-025"], "tasks": ["T027", "T028"]},
+    {"plan_item": "5.1", "source_requirements": ["REQ-003", "REQ-016"], "tasks": ["T029", "T030"]},
+    {"plan_item": "5.2", "source_requirements": ["REQ-015", "REQ-017"], "tasks": ["T031", "T032"]},
+    {"plan_item": "5.3", "source_requirements": ["REQ-015", "REQ-018"], "tasks": ["T033", "T034"]},
+    {"plan_item": "6.1", "source_requirements": ["REQ-001", "REQ-007", "REQ-008", "REQ-015", "REQ-022", "REQ-026", "REQ-027"], "tasks": ["T035", "T036"]},
+    {"plan_item": "6.2", "source_requirements": ["REQ-023", "REQ-025"], "tasks": ["T037", "T038"]},
+    {"plan_item": "6.3", "source_requirements": ["REQ-001", "REQ-022", "REQ-024", "REQ-025"], "tasks": ["T039", "T040"]}
+  ],
+  "validation": {
+    "scope": "Planned traceability and dependency consistency only; no task completion asserted",
+    "passed": true,
+    "errors": [],
+    "warnings": [
+      "All 40 implementation tasks remain pending.",
+      "Decision gates require reviewed owner decisions before affected work is finalized.",
+      "T036 requires explicit sandbox authorization; release publication is not authorized by this plan."
+    ]
+  }
+}
