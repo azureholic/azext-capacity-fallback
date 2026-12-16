@@ -74,6 +74,36 @@ class CheckRunnerSafetyTests(TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Network access is disabled", result.stderr)
 
+    def test_child_python_process_allows_local_ipc(self):
+        if not hasattr(socket, "AF_UNIX"):
+            self.skipTest("This Python runtime has no Unix-domain sockets.")
+        with TemporaryDirectory() as directory:
+            environment = RUN_CHECKS.offline_environment({}, directory)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    (
+                        "import socket, tempfile\n"
+                        "from pathlib import Path\n"
+                        "with tempfile.TemporaryDirectory() as directory:\n"
+                        "    path = str(Path(directory) / 'ipc.sock')\n"
+                        "    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:\n"
+                        "        server.bind(path)\n"
+                        "        server.listen(1)\n"
+                        "        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:\n"
+                        "            client.connect(path)\n"
+                        "        connection, _ = server.accept()\n"
+                        "        connection.close()\n"
+                    ),
+                ],
+                env=environment,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_missing_scenario_recording_fails_before_playback(self):
         with TemporaryDirectory() as directory:
             test_root = Path(directory)

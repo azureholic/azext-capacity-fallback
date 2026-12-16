@@ -25,12 +25,21 @@ LIVE_TEST_ENV = {
 NETWORK_GUARD_SOURCE = """\
 import socket
 
+_UNIX_FAMILY = getattr(socket, "AF_UNIX", None)
+
 def _deny_network(*args, **kwargs):
     raise OSError("Network access is disabled during offline CI checks.")
 
-socket.socket.connect = _deny_network
-socket.socket.connect_ex = _deny_network
-socket.socket.sendto = _deny_network
+def _guard_socket_method(method):
+    def guarded(sock, *args, **kwargs):
+        if _UNIX_FAMILY is None or sock.family != _UNIX_FAMILY:
+            _deny_network()
+        return method(sock, *args, **kwargs)
+    return guarded
+
+socket.socket.connect = _guard_socket_method(socket.socket.connect)
+socket.socket.connect_ex = _guard_socket_method(socket.socket.connect_ex)
+socket.socket.sendto = _guard_socket_method(socket.socket.sendto)
 socket.create_connection = _deny_network
 socket.getaddrinfo = _deny_network
 """
@@ -67,11 +76,23 @@ def install_network_guard():
     """Block socket-based network access in this Python process."""
     import socket
 
-    socket.socket.connect = _deny_network
-    socket.socket.connect_ex = _deny_network
-    socket.socket.sendto = _deny_network
+    socket.socket.connect = _guard_socket_method(socket.socket.connect)
+    socket.socket.connect_ex = _guard_socket_method(socket.socket.connect_ex)
+    socket.socket.sendto = _guard_socket_method(socket.socket.sendto)
     socket.create_connection = _deny_network
     socket.getaddrinfo = _deny_network
+
+
+def _guard_socket_method(method):
+    import socket
+
+    def guarded(sock, *args, **kwargs):
+        unix_family = getattr(socket, "AF_UNIX", None)
+        if unix_family is None or sock.family != unix_family:
+            _deny_network()
+        return method(sock, *args, **kwargs)
+
+    return guarded
 
 
 def _deny_network(*args, **kwargs):
