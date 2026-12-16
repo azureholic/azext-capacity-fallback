@@ -19,7 +19,7 @@ class CapacityFallbackCommandsLoader(AzCommandsLoader):
         load_command_table(self, args)
         return self.command_table
 
-    def load_arguments(self, command):
+    def load_arguments(self, command):  # pylint: disable=unused-argument
         from ._params import load_arguments
 
         load_arguments(self)

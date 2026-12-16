@@ -32,7 +32,7 @@ class IAzureCapacityProvider(Protocol):
         """Return subscription-specific logical-to-physical zone mappings."""
         ...
 
-    def new_capacity_probe(
+    def new_capacity_probe(  # pylint: disable=too-many-positional-arguments
         self,
         subscription_id: str,
         region: str,
@@ -40,7 +40,7 @@ class IAzureCapacityProvider(Protocol):
         zones: Sequence[int],
         instances: int,
         mode: ProbeMode,
-    ) -> str:  # pylint: disable=too-many-positional-arguments
+    ) -> str:
         """Create an explicitly authorized reservation probe and return its group ID."""
         ...
 

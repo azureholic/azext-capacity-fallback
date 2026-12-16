@@ -49,7 +49,7 @@ class MockProvider:
         except KeyError:
             raise KeyError("No mock zone mappings are configured for this subscription.") from None
 
-    def new_capacity_probe(
+    def new_capacity_probe(  # pylint: disable=too-many-positional-arguments
         self,
         subscription_id: str,
         region: str,
@@ -57,7 +57,7 @@ class MockProvider:
         zones: Sequence[int],
         instances: int,
         mode: ProbeMode,
-    ) -> str:  # pylint: disable=too-many-positional-arguments
+    ) -> str:
         self.call_counts["new_capacity_probe"] += 1
         probe_id = f"mock-probe-{self.call_counts['new_capacity_probe']}"
         self._probe_owners[probe_id] = subscription_id
