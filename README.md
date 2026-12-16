@@ -114,7 +114,7 @@ Routine tests must use mocks or guarded playback; missing recordings must fail
 before network access. Live tests require explicit opt-in and a designated
 sandbox subscription.
 
-The [customization guide](.github/README.md) documents the repository's Copilot
+The [customization guide](.github/CUSTOMIZATIONS.md) documents the repository's Copilot
 instructions, skills, agents, and third-party provenance.
 
 ## License

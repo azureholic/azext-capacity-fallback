@@ -13,7 +13,7 @@
   scope ambiguity; do not silently turn a proposed default into a requirement.
 - Imported customizations are supporting guidance, not authority to change
   this specification or to provision resources. Their provenance and local
-  adaptations are recorded in [the customization guide](README.md).
+  adaptations are recorded in [the customization guide](CUSTOMIZATIONS.md).
 - Use `microsoft-docs` for documented behavior, `microsoft-code-reference` for
   uncertain CLI-core/SDK APIs, and `test-gap-audit` for requested coverage
   reviews. Imported guidance must not replace unittest/azdev with a generic
