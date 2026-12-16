@@ -43,6 +43,7 @@ tasks:
         - file: "src/capacity-fallback/azext_capacity_fallback/providers/__init__.py"
         - file: "src/capacity-fallback/azext_capacity_fallback/providers/interface.py"
         - file: "tests/unit/test_cli_handlers.py"
+      commit_hash: "7e2a0f9"
     verification:
       build_passed: true
       test_results:
