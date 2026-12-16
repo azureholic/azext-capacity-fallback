@@ -44,7 +44,6 @@ jobs:
       contents: read
     env:
       AZCAP_OFFLINE_ONLY: "1"
-      AZDEV_CONFIG_DIR: ${{ runner.temp }}/azdev-config
       VIRTUAL_ENV: ${{ github.workspace }}/.venv
     steps:
       - name: Check out extension
@@ -69,6 +68,10 @@ jobs:
       - name: Install pinned azdev dependencies
         run: python -m pip install -r tests/requirements-azdev.txt
       - name: Configure isolated azdev workspace
+        env:
+          AZDEV_CONFIG_DIR: ${{ runner.temp }}/azdev-config
         run: azdev setup --cli "$GITHUB_WORKSPACE/.azdev/azure-cli" --repo "$GITHUB_WORKSPACE"
       - name: Run checks in offline mode
+        env:
+          AZDEV_CONFIG_DIR: ${{ runner.temp }}/azdev-config
         run: python tests/run_checks.py
