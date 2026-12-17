@@ -89,6 +89,7 @@ meanings.
   [Cosmos DB master keys](https://learn.microsoft.com/en-us/rest/api/cosmos-db-resource-provider/database-accounts/list-keys),
   [Key Vault secret bundles](https://learn.microsoft.com/en-us/rest/api/keyvault/secrets/get-secret/get-secret),
   [Functions host keys](https://learn.microsoft.com/en-us/rest/api/appservice/web-apps/list-host-keys),
+  [Functions access keys in `x-functions-key` headers and HTTP URL `code` parameters](https://learn.microsoft.com/en-us/azure/azure-functions/function-keys-how-to#use-access-keys),
   Terraform outputs marked sensitive,
   [kubeconfig `client-key-data`](https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/#AuthInfo),
   and values of secret-named settings such as `CLIENT_SECRET` and

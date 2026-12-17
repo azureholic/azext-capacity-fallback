@@ -420,6 +420,33 @@ class CommandRunnerTests(unittest.TestCase):
                     {**dict.fromkeys(response, "[REDACTED]"), "status": "failed"},
                 )
 
+    def test_redacts_function_http_keys_without_hiding_error_codes(self):
+        url = "https://function.example.test/api/run?code=SYNTHETIC_QUERY%3D&mode=check"
+        nested_url = "https://function.example.test/api/run?mode=check&amp;c%6Fde=SYNTHETIC_ENCODED#details"
+        result = CommandResult(
+            1,
+            f"GET {url}\nX-FUNCTIONS-KEY: SYNTHETIC_HEADER",
+            json.dumps({
+                "headers": {"X-Functions-Key": "SYNTHETIC_JSON_HEADER"},
+                "url": nested_url,
+                "code": "SkuNotAvailable",
+                "detail": "code=ordinary",
+            }),
+        )
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                stderr, stdout, header = result.redacted_diagnostics(
+                    include_identifiers=include_identifiers,
+                ).splitlines()
+                self.assertEqual(stdout, "stdout: GET https://function.example.test/api/run?code=[REDACTED]&mode=check")
+                self.assertEqual(header, "X-FUNCTIONS-KEY: [REDACTED]")
+                self.assertEqual(json.loads(stderr.removeprefix("stderr: ")), {
+                    "headers": {"X-Functions-Key": "[REDACTED]"},
+                    "url": "https://function.example.test/api/run?mode=check&amp;c%6Fde=[REDACTED]#details",
+                    "code": "SkuNotAvailable",
+                    "detail": "code=ordinary",
+                })
+
     def test_redacts_complete_and_truncated_private_key_blocks(self):
         certificate = "-----BEGIN CERTIFICATE-----\nSYNTHETIC_PUBLIC_CERTIFICATE\n-----END CERTIFICATE-----"
         for label, suffix in (("PRIVATE KEY", "\nrequest failed"), ("OPENSSH PRIVATE KEY", "")):

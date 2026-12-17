@@ -4,19 +4,20 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping
+from urllib.parse import unquote
 
 from .json_objects import unique_object
 
 
 _REDACTED = "[REDACTED]"
-_AUTHORIZATION_NAME = r"(?:proxy[_-]?)?authorization"
+_SECRET_HEADER_NAME = r"(?:proxy[_-]?)?authorization|x[_-]?functions[_-]?key"
 _CONNECTION_FIELD_NAME = r"[\w-]*connection[_ -]?strings?"
 _SECRET_FIELD_NAME = (
     r"shared[_-]?access[_-]?signature|client[_-]?key[_-]?data|(?:function|system)[_-]?keys?|keys?|pwd|"
     r"[\w-]*(?:(?:access|account|api|encryption|master|private|primary|secondary)[_-]?keys?|"
     r"credentials?|passwords?|secrets?|tokens?)"
 )
-_SECRET_KEY = re.compile(rf"(?:{_AUTHORIZATION_NAME}|{_CONNECTION_FIELD_NAME}|{_SECRET_FIELD_NAME})")
+_SECRET_KEY = re.compile(rf"(?:{_SECRET_HEADER_NAME}|{_CONNECTION_FIELD_NAME}|{_SECRET_FIELD_NAME})")
 _IDENTIFIER_KEYS = {
     "customer",
     "customerid",
@@ -49,7 +50,8 @@ _COMMAND_IDENTIFIER_KEY = re.compile(_COMMAND_IDENTIFIER_NAME)
 _PRIVATE_KEY_HEADER = r"-----BEGIN (?P<private_key>(?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?)-----"
 _FIELD_OR_JSON = re.compile(
     r"""(?i)(?<![\w-])(?:"""
-    rf"""(?P<header>["']?{_AUTHORIZATION_NAME}["']?[ \t]*[:=][ \t]*|--{_AUTHORIZATION_NAME}{_OPTION_SEPARATOR})|"""
+    rf"""(?P<header>["']?(?:{_SECRET_HEADER_NAME})["']?[ \t]*[:=][ \t]*|"""
+    rf"""--(?:{_SECRET_HEADER_NAME}){_OPTION_SEPARATOR})|"""
     rf"""["']?(?:{_CONNECTION_FIELD_NAME}|{_SECRET_FIELD_NAME})["']?\s*[:=]\s*|"""
     rf"""--(?:{_CONNECTION_FIELD_NAME}|{_SECRET_FIELD_NAME}){_OPTION_SEPARATOR}|"""
     rf"""(?P<identifier>(?P<yaml_name>["']?name["']?\s*:\s*)|"""
@@ -69,6 +71,8 @@ _TERMINAL_STYLING = re.compile(
     r"|(?:\x1b\]|\x9d)[^\x07\x1b\x9c\r\n]*(?:\x07|\x1b\\|\x9c)"
 )
 _SAS_QUERY_SIGNATURE = re.compile(r"""(?i)([?&](?:amp;)?sig=)[^&#\s"'<>]+""")
+_HTTP_URL_QUERY = re.compile(r"""(?i)(\bhttps?://[^/?#\s"'<>\\]+(?:/[^?#\s"'<>\\]*)?\?)([^#\s"'<>\\]*)""")
+_QUERY_PARAMETER = re.compile(r"(?i)(^|&(?:amp;)?)([^&=]+)=([^&]+)")
 _URI_USERINFO = re.compile(r"""(?i)(\b[a-z][a-z0-9+.-]*://)[^/?#\s"<>\\]+@(?=[^/?#\s"'<>\\])""")
 _SECRET_BUNDLE_ID = re.compile(r"https?://[^/?#\s]+/secrets/[^/?#\s]+(?:/[^/?#\s]+)?/?", re.IGNORECASE)
 _RESOURCE_NAME_IN_PROSE = re.compile(
@@ -155,6 +159,15 @@ def _redact_fields(text: str, *, include_identifiers: bool, command_diagnostics:
     return "".join(parts)
 
 
+def _redact_function_query(match: re.Match[str]) -> str:
+    query = _QUERY_PARAMETER.sub(
+        lambda parameter: f"{parameter[1]}{parameter[2]}={_REDACTED}"
+        if unquote(parameter[2]).casefold() == "code" else parameter[0],
+        match[2],
+    )
+    return match[1] + query
+
+
 def _sanitize_text(
     value: str, *, include_identifiers: bool, command_diagnostics: bool = False
 ) -> str:
@@ -167,6 +180,7 @@ def _sanitize_text(
     except (RecursionError, ValueError):
         # Do not log ambiguous JSON or text that exceeds Python's decoding limits.
         return _REDACTED
+    value = _HTTP_URL_QUERY.sub(_redact_function_query, value)
     value = _SAS_QUERY_SIGNATURE.sub(lambda match: match.group(1) + _REDACTED, value)
     return _BEARER_TOKEN.sub("Bearer " + _REDACTED, value)
 
