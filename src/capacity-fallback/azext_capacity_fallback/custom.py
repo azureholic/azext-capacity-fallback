@@ -178,7 +178,137 @@ def preflight(cmd, plan, subscription=None, include_identifiers=False):
     }
 
 
-def deploy(
+def _run_cli_deployment(  # pylint: disable=too-many-arguments
+    capacity_plan,
+    deployment_command,
+    *,
+    cli_ctx,
+    target_subscription,
+    skip_preflight,
+    params_file_mode,
+):
+    try:
+        return run_deployment(
+            capacity_plan,
+            deployment_command,
+            provider=None if skip_preflight else AzCliProvider(cli_ctx),
+            subscription_id=target_subscription,
+            skip_preflight=skip_preflight,
+            params_file_mode=params_file_mode,
+        )
+    except CommandRenderError as error:
+        logger.error("Invalid deployment command: %s", error)
+        raise SystemExit(2) from None
+    except CandidateError as error:
+        logger.error("Invalid deployment placement: %s", error)
+        raise SystemExit(2) from None
+    except ParameterFormatError:
+        logger.error("The plan's parameter-file configuration cannot be rendered.")
+        raise SystemExit(2) from None
+    except OutputError:
+        logger.error("Could not write a requested capacity-fallback output file.")
+        raise SystemExit(21) from None
+    except (CommandExecutionError, PreflightError, ProviderError):
+        logger.error("Deployment pre-flight or execution failed; no placement was selected.")
+        raise SystemExit(21) from None
+
+
+def _write_request_draft_if_requested(
+    capacity_plan,
+    result,
+    *,
+    emit_request_draft,
+    include_identifiers,
+):
+    if not should_emit_request_draft(
+        emit_request_draft,
+        result.outcome,
+        result.preflight.blocker_summary,
+    ):
+        return
+    try:
+        write_request_draft(
+            capacity_plan,
+            result.preflight,
+            result.outcome,
+            result.attempts,
+            include_identifiers=include_identifiers,
+        )
+    except OutputError:
+        logger.error("Could not write the requested human-reviewed request draft.")
+        raise SystemExit(21) from None
+    logger.warning(
+        "Wrote %s for human review; no support request was filed.",
+        "azcap-request-draft.md",
+    )
+
+
+def _last_deployment_diagnostic(result, include_identifiers):
+    if result.last_command_result is None:
+        return ""
+    return result.last_command_result.redacted_diagnostics(
+        include_identifiers=include_identifiers
+    )
+
+
+def _deployment_cli_result(result, *, skip_preflight, include_identifiers):
+    if skip_preflight:
+        logger.warning(
+            "Pre-flight was skipped; access, quota, and zone feasibility were not checked."
+        )
+    else:
+        logger.warning(_PREFLIGHT_DISCLAIMER)
+
+    if result.outcome == "blocked":
+        blockers = result.preflight.blocker_summary
+        logger.error(
+            "No viable placement passed pre-flight (access=%d, quota=%d, zones=%d).",
+            blockers["access"],
+            blockers["quota"],
+            blockers["zones"],
+        )
+        raise SystemExit(10)
+    if result.outcome == "failed":
+        failure = result.failure
+        error_code = (
+            failure.error_code or failure.category
+            if failure is not None
+            else "STOP"
+        )
+        diagnostic = _last_deployment_diagnostic(result, include_identifiers)
+        logger.error(
+            "Wrapped deployment stopped on a non-fallback error (%s).%s",
+            error_code,
+            f"\n{diagnostic}" if diagnostic else "",
+        )
+        raise SystemExit(20)
+    if result.outcome == "exhausted":
+        attempt_count = sum(
+            attempt.get("result") != "rejected"
+            for attempt in result.attempts
+        )
+        diagnostic = _last_deployment_diagnostic(result, include_identifiers)
+        logger.error(
+            "Deployment exhausted after %d command attempts.%s",
+            attempt_count,
+            f"\n{diagnostic}" if diagnostic else "",
+        )
+        raise SystemExit(11)
+
+    chosen = result.chosen
+    if chosen is None:
+        logger.error("Deployment completed without a selected placement.")
+        raise SystemExit(21)
+    return {
+        "location": chosen.region,
+        "vmSize": chosen.size,
+        "zones": list(chosen.zones or ()),
+        "outcome": result.outcome,
+    }
+
+
+# Azure CLI binds every registered argument to the custom handler signature.
+def deploy(  # pylint: disable=too-many-positional-arguments
     cmd,
     plan,
     subscription=None,
@@ -206,30 +336,14 @@ def deploy(
         or explicit_subscription
         or _active_subscription_id(cli_ctx)
     )
-    try:
-        result = run_deployment(
-            capacity_plan,
-            deployment_command,
-            provider=None if skip_preflight else AzCliProvider(cli_ctx),
-            subscription_id=target_subscription,
-            skip_preflight=skip_preflight,
-            params_file_mode=params_file_mode,
-        )
-    except CommandRenderError as error:
-        logger.error("Invalid deployment command: %s", error)
-        raise SystemExit(2) from None
-    except CandidateError as error:
-        logger.error("Invalid deployment placement: %s", error)
-        raise SystemExit(2) from None
-    except ParameterFormatError:
-        logger.error("The plan's parameter-file configuration cannot be rendered.")
-        raise SystemExit(2) from None
-    except OutputError:
-        logger.error("Could not write a requested capacity-fallback output file.")
-        raise SystemExit(21) from None
-    except (CommandExecutionError, PreflightError, ProviderError):
-        logger.error("Deployment pre-flight or execution failed; no placement was selected.")
-        raise SystemExit(21) from None
+    result = _run_cli_deployment(
+        capacity_plan,
+        deployment_command,
+        cli_ctx=cli_ctx,
+        target_subscription=target_subscription,
+        skip_preflight=skip_preflight,
+        params_file_mode=params_file_mode,
+    )
 
     _write_deploy_outputs(
         capacity_plan,
@@ -237,91 +351,17 @@ def deploy(
         result,
         include_identifiers,
     )
-    if should_emit_request_draft(
-        emit_request_draft,
-        result.outcome,
-        result.preflight.blocker_summary,
-    ):
-        try:
-            write_request_draft(
-                capacity_plan,
-                result.preflight,
-                result.outcome,
-                result.attempts,
-                include_identifiers=include_identifiers,
-            )
-        except OutputError:
-            logger.error("Could not write the requested human-reviewed request draft.")
-            raise SystemExit(21) from None
-        logger.warning(
-            "Wrote %s for human review; no support request was filed.",
-            "azcap-request-draft.md",
-        )
-    if skip_preflight:
-        logger.warning(
-            "Pre-flight was skipped; access, quota, and zone feasibility were not checked."
-        )
-    else:
-        logger.warning(_PREFLIGHT_DISCLAIMER)
-
-    if result.outcome == "blocked":
-        blockers = result.preflight.blocker_summary
-        logger.error(
-            "No viable placement passed pre-flight (access=%d, quota=%d, zones=%d).",
-            blockers["access"],
-            blockers["quota"],
-            blockers["zones"],
-        )
-        raise SystemExit(10)
-    if result.outcome == "failed":
-        failure = result.failure
-        error_code = (
-            failure.error_code or failure.category
-            if failure is not None
-            else "STOP"
-        )
-        diagnostic = (
-            result.last_command_result.redacted_diagnostics(
-                include_identifiers=include_identifiers
-            )
-            if result.last_command_result is not None
-            else ""
-        )
-        logger.error(
-            "Wrapped deployment stopped on a non-fallback error (%s).%s",
-            error_code,
-            f"\n{diagnostic}" if diagnostic else "",
-        )
-        raise SystemExit(20)
-    if result.outcome == "exhausted":
-        attempt_count = sum(
-            attempt.get("result") != "rejected"
-            for attempt in result.attempts
-        )
-        diagnostic = (
-            result.last_command_result.redacted_diagnostics(
-                include_identifiers=include_identifiers
-            )
-            if result.last_command_result is not None
-            else ""
-        )
-        logger.error(
-            "Deployment exhausted after %d command attempts.%s",
-            attempt_count,
-            f"\n{diagnostic}" if diagnostic else "",
-        )
-        raise SystemExit(11)
-
-    chosen = result.chosen
-    if chosen is None:
-        logger.error("Deployment completed without a selected placement.")
-        raise SystemExit(21)
-    return {
-        "location": chosen.region,
-        "vmSize": chosen.size,
-        "zones": list(chosen.zones or ()),
-        "outcome": result.outcome,
-    }
+    _write_request_draft_if_requested(
+        capacity_plan,
+        result,
+        emit_request_draft=emit_request_draft,
+        include_identifiers=include_identifiers,
+    )
+    return _deployment_cli_result(
+        result,
+        skip_preflight=skip_preflight,
+        include_identifiers=include_identifiers,
+    )
 
 
 def explain(cmd, log, markdown_file):  # pylint: disable=unused-argument

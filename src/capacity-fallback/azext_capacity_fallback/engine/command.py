@@ -107,30 +107,33 @@ def _replacement(
     params_file_mode: bool,
 ) -> str:
     zones = candidate.zones or ()
+    replacement: str
     if placeholder == "location":
-        return candidate.region
-    if placeholder == "vmSize":
-        return candidate.size
-    if placeholder == "zones":
-        return ",".join(str(zone) for zone in zones)
-    if placeholder == "zones:json":
-        return json.dumps(list(zones), separators=(",", ":"))
-    if placeholder.startswith("region."):
+        replacement = candidate.region
+    elif placeholder == "vmSize":
+        replacement = candidate.size
+    elif placeholder == "zones":
+        replacement = ",".join(str(zone) for zone in zones)
+    elif placeholder == "zones:json":
+        replacement = json.dumps(list(zones), separators=(",", ":"))
+    elif placeholder.startswith("region."):
         key = placeholder[len("region."):]
         overrides = plan.get("regionOverrides", {}).get(candidate.region, {})
         if not isinstance(overrides, Mapping) or key not in overrides:
             raise CommandRenderError("A referenced regional override is missing.")
-        return _format_override(overrides[key])
-    if placeholder.startswith("parameter."):
-        return _parameter_name(plan, placeholder[len("parameter."):])
-    if placeholder == "paramsFile":
+        replacement = _format_override(overrides[key])
+    elif placeholder.startswith("parameter."):
+        replacement = _parameter_name(plan, placeholder[len("parameter."):])
+    elif placeholder == "paramsFile":
         if not params_file_mode:
             raise CommandRenderError("{{paramsFile}} requires --params-file-mode.")
         path = plan.get("outputs", {}).get("paramsFile")
         if not isinstance(path, str) or not path:
             raise CommandRenderError("--params-file-mode requires outputs.paramsFile in the plan.")
-        return path
-    raise CommandRenderError("A command template contains an unsupported placeholder.")
+        replacement = path
+    else:
+        raise CommandRenderError("A command template contains an unsupported placeholder.")
+    return replacement
 
 
 def render_command(
