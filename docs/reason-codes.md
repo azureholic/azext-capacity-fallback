@@ -5,9 +5,9 @@ diagnostics. It checks structured ARM errors and nested details before relying
 on explicit error-code syntax in text. A deployment wrapper is not itself a
 retry reason. If its underlying error cannot be identified, fallback stops
 even if a separate diagnostic reports a retryable failure. Recognized but
-undecodable JSON error documents and unidentified entries in error arrays
-also stop fallback. Explicit informational or warning diagnostics do not
-count as errors.
+undecodable JSON error documents (including duplicate object keys) and
+unidentified entries in error arrays also stop fallback. Explicit
+informational or warning diagnostics do not count as errors.
 
 For AzureRM diagnostics, an operation prefix such as `creating ...:` or
 `waiting for creation ...:` can precede `Code=...` or an explicit HTTP error

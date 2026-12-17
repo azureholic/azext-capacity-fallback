@@ -5,12 +5,14 @@ import json
 import re
 from collections.abc import Mapping
 
+from .json_objects import unique_object
+
 
 _REDACTED = "[REDACTED]"
 _AUTHORIZATION_NAME = r"(?:proxy[_-]?)?authorization"
 _CONNECTION_FIELD_NAME = r"[\w-]*connection[_ -]?strings?"
 _SECRET_FIELD_NAME = (
-    r"shared[_-]?access[_-]?signature|keys?|pwd|"
+    r"shared[_-]?access[_-]?signature|client[_-]?key[_-]?data|keys?|pwd|"
     r"[\w-]*(?:(?:access|account|api|master|private|primary|secondary)[_-]?keys?|"
     r"credentials?|passwords?|secrets?|tokens?)"
 )
@@ -56,7 +58,7 @@ _FIELD_OR_JSON = re.compile(
 _HEADER_VALUE = re.compile(r"[^ \t\r\n][^\r\n]*")
 _IDENTIFIER_VALUE = re.compile(r"(?:Bearer[ \t]+)?[^\s,;]+", re.IGNORECASE)
 _CONNECTION_VALUE = re.compile(r"[^\r\n]*?(?=;[ \t]*[A-Za-z][\w .-]*=)")
-_JSON = json.JSONDecoder()
+_JSON = json.JSONDecoder(object_pairs_hook=unique_object)
 _TERMINAL_STYLING = re.compile(
     r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]"
     r"|(?:\x1b\]|\x9d)[^\x07\x1b\x9c\r\n]*(?:\x07|\x1b\\|\x9c)"
@@ -155,7 +157,7 @@ def _sanitize_text(
             value, include_identifiers=include_identifiers, command_diagnostics=command_diagnostics
         )
     except (RecursionError, ValueError):
-        # If decoding exceeds Python's nesting or integer limits, do not log the input.
+        # Do not log ambiguous JSON or text that exceeds Python's decoding limits.
         return _REDACTED
     value = _SAS_QUERY_SIGNATURE.sub(lambda match: match.group(1) + _REDACTED, value)
     return _BEARER_TOKEN.sub("Bearer " + _REDACTED, value)

@@ -204,6 +204,23 @@ sizes: [Standard_D4s_v5, Standard_D2s_v5]
                 self.parse({**plan_data(), "outputs": {"decisionLog": str(log), "paramsFile": str(params)}})
             self.assertEqual(log.read_text(encoding="utf-8"), "unchanged")
 
+    def test_load_plan_rejects_outputs_that_alias_the_input_file(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "plan.json"
+            original = {**plan_data(), "subscriptionId": SUBSCRIPTION}
+            path.write_text(json.dumps(original), encoding="utf-8")
+            alias = Path(directory) / "linked-plan.json"
+            alias.hardlink_to(path)
+            for field, destination, draft in (
+                ("outputs.decisionLog", {"decisionLog": str(path)}, None),
+                ("outputs.paramsFile", {"paramsFile": str(alias)}, None),
+                ("--emit-request-draft", {}, str(alias)),
+            ):
+                with self.subTest(field=field):
+                    path.write_text(json.dumps({**original, "outputs": destination}), encoding="utf-8")
+                    with self.assertRaisesRegex(PlanError, r"and --plan must have distinct destinations"):
+                        load_plan(path, request_draft_path=draft)
+
     def test_unimplemented_cleanup_and_odcr_options_are_rejected(self):
         schema_path = files("azext_capacity_fallback").joinpath("schema", "azcap.plan.schema.json")
         validator = Draft202012Validator(json.loads(schema_path.read_text(encoding="utf-8")))

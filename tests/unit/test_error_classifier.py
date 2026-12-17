@@ -175,6 +175,15 @@ class ErrorClassifierTests(unittest.TestCase):
             DeploymentFailure("CAPACITY", "AllocationFailed"),
         )
 
+    def test_duplicate_json_members_stop_even_with_a_retryable_error(self):
+        authorization = '"error":{"code":"AuthorizationFailed"}'
+        capacity = '"error":{"code":"AllocationFailed"}'
+        for first, last in ((authorization, capacity), (capacity, authorization)):
+            payload = "{" + first + "," + last + "}"
+            for output in (payload, json.dumps({"properties": {"statusMessage": payload}})):
+                with self.subTest(output=output):
+                    self.assertEqual(classify_failure(stderr=output), DeploymentFailure("STOP"))
+
     def test_uncoded_explicit_payload_stops_fallback_in_any_document_order(self):
         capacity = '{"error":{"code":"AllocationFailed"}}'
         for field in ("error", "innererror", "innerError", "statusMessage"):

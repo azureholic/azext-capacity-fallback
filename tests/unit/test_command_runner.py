@@ -213,8 +213,7 @@ class CommandRunnerTests(unittest.TestCase):
     def test_redacts_entire_secret_objects_and_arrays_in_diagnostic_json(self):
         result = CommandResult(
             1, "",
-            'ERROR: {"details": {"adminPassword": {"value": "SYNTHETIC_DISCARDED"}}, '
-            '"details": {"adminPassword": {"value": "SYNTHETIC_PASSWORD"}, '
+            'ERROR: {"details": {"adminPassword": {"value": "SYNTHETIC_PASSWORD"}, '
             '"credentials": [{"value": "SYNTHETIC_CREDENTIAL"}]}, "status": 400}',
         )
         for include_identifiers in (False, True):
@@ -331,6 +330,29 @@ class CommandRunnerTests(unittest.TestCase):
                 self.assertEqual(structured["detail"], "Password=[REDACTED]")
                 self.assertEqual(structured["Pass\x1b[38:2::255:0:0mword"], "[REDACTED]")
                 self.assertEqual(structured["ordinary"], "label")
+
+    def test_redacts_kubeconfig_client_keys_in_raw_and_encoded_diagnostics(self):
+        raw = "users:\n- name: context-user\n  user:\n    client-key-data: SYNTHETIC_KUBECONFIG_KEY"
+        encoded = json.dumps({"users": [{"user": {"client-key-data": "SYNTHETIC_JSON_KEY"}}]})
+        result = CommandResult(1, raw, json.dumps({"message": encoded}))
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                diagnostics = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                self.assertNotIn("SYNTHETIC_", diagnostics)
+                self.assertIn("client-key-data: [REDACTED]", diagnostics)
+                message = json.loads(diagnostics.splitlines()[0].removeprefix("stderr: "))["message"]
+                self.assertEqual(
+                    json.loads(message), {"users": [{"user": {"client-key-data": "[REDACTED]"}}]},
+                )
+
+    def test_ambiguous_json_does_not_render_a_secret_named_settings_value(self):
+        raw = '{"name":"CLIENT_SECRET","value":"SYNTHETIC_DUPLICATE_KEY","name":"MODE"}'
+        result = CommandResult(1, raw, json.dumps({"message": raw}))
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                stderr, stdout = result.redacted_diagnostics(include_identifiers=include_identifiers).splitlines()
+                self.assertEqual(json.loads(stderr.removeprefix("stderr: ")), {"message": "[REDACTED]"})
+                self.assertEqual(stdout, "stdout: [REDACTED]")
 
     def test_redacts_storage_key_records_without_a_key_collection_field(self):
         record = {"keyName": "key1", "permissions": "Full", "value": "SYNTHETIC_STORAGE_KEY"}

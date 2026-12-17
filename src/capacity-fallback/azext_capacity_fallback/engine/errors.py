@@ -8,12 +8,13 @@ from functools import lru_cache
 from importlib.resources import files
 from typing import Literal
 
+from .json_objects import DuplicateJsonKey, unique_object
 from .privacy import strip_terminal_styling
 
 
 FailureClass = Literal["CAPACITY", "ACCESS", "QUOTA", "STOP"]
 _STOP = "STOP"
-_JSON = json.JSONDecoder()
+_JSON = json.JSONDecoder(object_pairs_hook=unique_object)
 _JSON_START = re.compile(
     r"(?im)^[ \t]*(?:ERROR:[ \t]*)?(?=[\[{])"
     r"|\b(?P<response>response(?: body)?|statusMessage)\s*[:=]\s*(?=[\[{])",
@@ -183,6 +184,9 @@ def _unboxed_errors(output: str, rules: _Rules, *, terraform: bool = False) -> I
             continue
         try:
             payload, next_end = _JSON.raw_decode(output, start)
+        except DuplicateJsonKey:
+            yield DeploymentFailure(_STOP)
+            continue
         except (json.JSONDecodeError, RecursionError):
             if match["response"] or _JSON_ERROR_DOCUMENT.match(output, start):
                 yield DeploymentFailure(_STOP)

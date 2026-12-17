@@ -16,6 +16,7 @@ from jsonschema import Draft202012Validator, validators
 from yaml.events import AliasEvent
 from yaml.nodes import MappingNode, Node
 
+from .json_objects import DuplicateJsonKey, unique_object
 from .paths import paths_alias
 
 
@@ -116,7 +117,7 @@ class _PlanYamlLoader(yaml.SafeLoader):  # pylint: disable=too-many-ancestors
         return super().compose_node(parent, index)
 
     def construct_mapping(self, node: MappingNode, deep: bool = False) -> dict[str, object]:
-        return _unique_object(self._mapping_pairs(node, deep))
+        return unique_object(self._mapping_pairs(node, deep))
 
     def _mapping_pairs(self, node: MappingNode, deep: bool) -> Iterable[tuple[str, object]]:
         for key_node, value_node in node.value:
@@ -124,15 +125,6 @@ class _PlanYamlLoader(yaml.SafeLoader):  # pylint: disable=too-many-ancestors
             if not isinstance(key, str):
                 raise PlanError("Plan object keys must be strings.")
             yield key, self.construct_object(value_node, deep=deep)
-
-
-def _unique_object(pairs: Iterable[tuple[str, object]]) -> dict[str, object]:
-    result: dict[str, object] = {}
-    for key, value in pairs:
-        if key in result:
-            raise PlanError("Plan object contains a duplicate key.")
-        result[key] = value
-    return result
 
 
 def _reject_json_constant(_: str) -> None:
@@ -175,14 +167,20 @@ def _plan_validator():
     return validator_type(schema, format_checker=validator_type.FORMAT_CHECKER)
 
 
-def _validate_output_destinations(outputs: Outputs, request_draft_path: str | None) -> None:
+def _validate_output_destinations(
+    outputs: Outputs, request_draft_path: str | None, *, plan_path: Path | None = None
+) -> None:
     configured = (
         ("outputs.decisionLog", outputs.get("decisionLog")),
         ("outputs.paramsFile", outputs.get("paramsFile")),
         ("--emit-request-draft", request_draft_path),
     )
     destinations = [(name, path) for name, path in configured if path is not None]
-    for (left_name, left_path), (right_name, right_path) in combinations(destinations, 2):
+    pairs = (
+        combinations(destinations, 2) if plan_path is None
+        else ((output, ("--plan", plan_path)) for output in destinations)
+    )
+    for (left_name, left_path), (right_name, right_path) in pairs:
         try:
             same_destination = paths_alias(Path(left_path), Path(right_path))
         except (OSError, RuntimeError, ValueError):
@@ -202,7 +200,7 @@ def parse_plan(
     """Validate plan text and reject a conflict with an already resolved CLI subscription ID."""
     try:
         if json_input:
-            raw = json.loads(text, object_pairs_hook=_unique_object, parse_constant=_reject_json_constant)
+            raw = json.loads(text, object_pairs_hook=unique_object, parse_constant=_reject_json_constant)
         else:
             raw = yaml.load(text, Loader=_PlanYamlLoader)
         value = _expand(raw, environment if environment is not None else {})
@@ -214,8 +212,12 @@ def parse_plan(
         mark = getattr(error, "problem_mark", None)
         location = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
         raise PlanError(f"Invalid YAML plan{location}.") from None
-    except (RecursionError, ValueError):
-        raise PlanError("Plan contains an unsupported value or nesting level.") from None
+    except (RecursionError, ValueError) as error:
+        message = (
+            "Plan object contains a duplicate key." if isinstance(error, DuplicateJsonKey)
+            else "Plan contains an unsupported value or nesting level."
+        )
+        raise PlanError(message) from None
 
     validator = _plan_validator()
     error = next(validator.iter_errors(value), None)
@@ -261,10 +263,12 @@ def load_plan(
         raise PlanError("Plan file must be UTF-8 text.") from None
     except OSError:
         raise PlanReadError("Could not read the plan file.") from None
-    return parse_plan(
+    plan = parse_plan(
         text,
         json_input=plan_path.suffix.lower() == ".json",
         environment=os.environ,
         explicit_subscription_id=explicit_subscription_id,
         request_draft_path=request_draft_path,
     )
+    _validate_output_destinations(plan.get("outputs", {}), request_draft_path, plan_path=plan_path)
+    return plan

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import cast
 
 from .constants import CAPACITY_DISCLAIMER
+from .json_objects import DuplicateJsonKey, unique_object
 from .markdown import escape_markdown
 from .paths import paths_alias
 from .privacy import sanitize_command_output, sanitize_value
@@ -18,19 +19,6 @@ class ExplainError(ValueError):
 
 class ExplainOutputError(OSError):
     """The Markdown report could not be written."""
-
-
-class _DuplicateJsonKey(ValueError):
-    """A JSON object contains a duplicate key."""
-
-
-def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    result: dict[str, object] = {}
-    for key, value in pairs:
-        if key in result:
-            raise _DuplicateJsonKey
-        result[key] = value
-    return result
 
 
 def _validate_decision(value: object) -> dict[str, object]:
@@ -58,8 +46,8 @@ def load_decision_log(path: str) -> dict[str, object]:
     except (OSError, UnicodeError):
         raise ExplainError("Could not read the decision log file.") from None
     try:
-        decision = json.loads(contents, object_pairs_hook=_unique_object)
-    except (json.JSONDecodeError, _DuplicateJsonKey):
+        decision = json.loads(contents, object_pairs_hook=unique_object)
+    except (json.JSONDecodeError, DuplicateJsonKey):
         raise ExplainError("Decision log is not valid JSON.") from None
     return _validate_decision(decision)
 
