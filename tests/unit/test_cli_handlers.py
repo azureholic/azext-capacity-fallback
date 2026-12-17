@@ -140,6 +140,41 @@ class CliHandlerTests(TestCase):
             deploy(None, path, deployment_command=["--"])
         self.assertEqual(raised.exception.code, 2)
 
+    def test_deploy_rejects_unsupported_cleanup_and_probes_before_execution(self):
+        context = SimpleNamespace(cli_ctx=object())
+        for unsupported in (
+            {"onFailedAttempt": "delete-deployment-resources"},
+            {"odcr": {"probe": True}},
+        ):
+            with self.subTest(unsupported=unsupported), patch(
+                "azext_capacity_fallback.custom.run_deployment",
+            ) as run, self.assertRaises(SystemExit) as raised:
+                deploy(
+                    context, self.plan_path({**valid_plan(), **unsupported}),
+                    skip_preflight=True, deployment_command=["--", "deploy"],
+                )
+            self.assertEqual(raised.exception.code, 2)
+            run.assert_not_called()
+
+    def test_deploy_hands_off_plan_subscription_and_rejects_mismatch_before_child(self):
+        path = self.plan_path(valid_plan())
+        other_subscription = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        context = SimpleNamespace(cli_ctx=SimpleNamespace(data={"subscription_id": other_subscription}))
+        command = ["--", "az", "deployment", "group", "create"]
+        with patch("azext_capacity_fallback.engine.runner.run_command") as child:
+            with self.assertRaises(SystemExit) as raised:
+                deploy(
+                    context, path, skip_preflight=True,
+                    deployment_command=[*command, "--subscription", other_subscription],
+                )
+            self.assertEqual(raised.exception.code, 2)
+            child.assert_not_called()
+
+            child.return_value.returncode = 0
+            result = deploy(context, path, skip_preflight=True, deployment_command=command)
+            self.assertEqual(result["outcome"], "deployed")
+            child.assert_called_once_with((*command[1:], "--subscription", SUBSCRIPTION))
+
     def test_explicit_subscription_conflict_is_exit_two(self):
         path = self.plan_path(valid_plan())
         with self.assertRaises(SystemExit) as raised:

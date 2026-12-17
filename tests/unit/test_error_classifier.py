@@ -91,6 +91,20 @@ class ErrorClassifierTests(unittest.TestCase):
             stderr="ERROR: (AuthorizationFailed) Sign-in required.",
         ), DeploymentFailure("STOP", "AuthorizationFailed"))
 
+    def test_uncoded_error_stops_but_json_prefix_and_informational_lines_do_not(self):
+        capacity = 'ERROR: Response body: {"error":{"code":"AllocationFailed"}}'
+        self.assertEqual(
+            classify_failure(stderr=f"INFO: Checking placement.\n{capacity}"),
+            DeploymentFailure("CAPACITY", "AllocationFailed"),
+        )
+        for error in (
+            "ERROR: Please run 'az login' to setup account.",
+            'ERROR: Response body: {"status":"unknown"}',
+        ):
+            for output in (f"{capacity}\n{error}", f"{error}\n{capacity}"):
+                with self.subTest(output=output):
+                    self.assertEqual(classify_failure(stderr=output), DeploymentFailure("STOP"))
+
     def test_missing_unknown_or_ambiguous_evidence_stops(self):
         for text in (
             "",

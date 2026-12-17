@@ -127,6 +127,34 @@ class PreflightEvaluatorTests(unittest.TestCase):
         self.assertEqual(result.rejected[0].reason, "ACCESS_OFFER_INELIGIBLE")
         self.assertFalse(result.viable)
 
+    def test_zone_scoped_quota_id_does_not_block_the_region_or_other_zones(self):
+        provider = provider_for(sku_record(restrictions=[{
+            "type": "Zone", "reasonCode": "QuotaId",
+            "restrictionInfo": {"locations": ["region-a"], "zones": ["2"]},
+        }]))
+        for zones, expected in (
+            ({"mode": "none"}, ()),
+            ({"mode": "explicit", "logical": [1]}, (1,)),
+            ({"mode": "any", "count": 1}, (1,)),
+        ):
+            with self.subTest(zones=zones):
+                result = evaluate_preflight(plan(zones=zones), provider, SUBSCRIPTION)
+                self.assertEqual([candidate.zones for candidate in result.viable], [expected])
+        blocked = evaluate_preflight(
+            plan(zones={"mode": "explicit", "logical": [2]}), provider, SUBSCRIPTION
+        )
+        self.assertEqual(blocked.rejected[0].reason, "ACCESS_ZONE_RESTRICTED")
+
+    def test_extended_location_does_not_replace_or_duplicate_the_regional_sku(self):
+        record = sku_record()
+        record["locationInfo"].insert(0, {
+            "location": "region-a",
+            "extendedLocations": ["edge-a"],
+            "type": "EdgeZone",
+        })
+        result = evaluate_preflight(plan(), provider_for(record), SUBSCRIPTION)
+        self.assertEqual([candidate.zones for candidate in result.viable], [(1, 2)])
+
     def test_explicit_restricted_zone_and_insufficient_any_zones_are_reported(self):
         zone_restriction = {
             "type": "Zone",

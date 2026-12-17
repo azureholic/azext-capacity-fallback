@@ -26,7 +26,7 @@ proves that Azure has free allocation capacity.
 | `SIZE_UNKNOWN` | The requested VM size was not present in the regional SKU response. |
 | `ACCESS_REGION_RESTRICTED` | The SKU is not offered in the region or Azure marks it unavailable to the subscription there. |
 | `ACCESS_ZONE_RESTRICTED` | An explicitly requested logical zone is not unrestricted and mapped for this subscription. |
-| `ACCESS_OFFER_INELIGIBLE` | The SKU has a `QuotaId` restriction and is not eligible for this subscription's offer. |
+| `ACCESS_OFFER_INELIGIBLE` | A location-scoped `QuotaId` restriction makes the SKU ineligible in this region for the subscription's offer. Zone-scoped restrictions exclude only the listed zones. |
 | `QUOTA_FAMILY_SHORT` | Current usage plus required vCPUs exceeds the VM-family quota; the result includes the vCPU shortfall. |
 | `QUOTA_REGIONAL_SHORT` | Current usage plus required vCPUs exceeds the regional core quota; the result includes the vCPU shortfall. |
 | `ZONES_INSUFFICIENT` | Fewer than the configured minimum number of unrestricted, subscription-mapped zones are available. |

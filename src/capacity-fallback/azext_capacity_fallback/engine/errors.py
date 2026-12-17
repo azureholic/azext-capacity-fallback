@@ -27,6 +27,7 @@ _TEXT_CODE = re.compile(
     re.IGNORECASE,
 )
 _MESSAGE_FIELD = re.compile(r"^message\s*[:=]\s*", re.IGNORECASE)
+_ERROR_DIAGNOSTIC = re.compile(r"^error:\s*\S", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -113,12 +114,21 @@ def _structured_errors(value: object, rules: _Rules) -> Iterator[DeploymentFailu
     yield from nested
 
 
-def _text_errors(text: str, rules: _Rules) -> Iterator[DeploymentFailure]:
+def _text_errors(
+    text: str, rules: _Rules, *, before_structured_error: bool = False
+) -> Iterator[DeploymentFailure]:
     lines = text.splitlines()
     for index, line in enumerate(lines):
         line = line.strip()
         match = _TEXT_CODE.match(line)
         if not match:
+            is_json_prefix = (
+                before_structured_error
+                and index == len(lines) - 1
+                and not text.endswith(("\n", "\r"))
+            )
+            if not is_json_prefix and _ERROR_DIAGNOSTIC.match(line):
+                yield DeploymentFailure(_STOP)
             continue
         code = match["cli"] or match["field"] or match["provider"]
         if code.casefold() in rules.wrappers:
@@ -141,8 +151,9 @@ def _unboxed_errors(output: str, rules: _Rules) -> Iterator[DeploymentFailure]:
             payload, next_end = _JSON.raw_decode(output, start)
         except (json.JSONDecodeError, RecursionError):
             continue
-        yield from _text_errors(output[end:start], rules)
-        yield from _structured_errors(payload, rules)
+        evidence = list(_structured_errors(payload, rules))
+        yield from _text_errors(output[end:start], rules, before_structured_error=bool(evidence))
+        yield from evidence
         end = next_end
     yield from _text_errors(output[end:], rules)
 
@@ -154,7 +165,7 @@ def _output_errors(output: str, rules: _Rules) -> Iterator[DeploymentFailure]:
         yield from _unboxed_errors(output[end:box.start()], rules)
         detail = _TERRAFORM_GUTTER.sub("", box[1])
         if detail.startswith("Error:"):
-            evidence = list(_unboxed_errors(detail, rules))
+            evidence = list(_unboxed_errors(detail.removeprefix("Error:"), rules))
             yield from evidence or [DeploymentFailure(_STOP)]
         end = box.end()
     yield from _unboxed_errors(_TERRAFORM_GUTTER.sub("", output[end:]), rules)

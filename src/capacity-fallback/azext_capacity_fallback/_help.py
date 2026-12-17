@@ -28,7 +28,8 @@ long-summary: |
   evaluation. Inline placement placeholders are {{location}}, {{vmSize}},
   {{zones}} (comma-separated), and {{zones:json}} (JSON array). Use
   --params-file-mode with {{paramsFile}} to reference the generated parameters
-  file instead.
+  file instead. {{subscriptionId}} is the resolved target in either mode.
+  A direct az deployment uses that subscription; a conflicting argument is rejected.
   --skip-preflight still enforces residency and requires zones.mode 'none' or
   'explicit'; zone mode 'any' requires discovery. Decision logs redact
   identifiers unless --include-identifiers is supplied; secrets are always

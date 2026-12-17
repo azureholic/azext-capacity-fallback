@@ -2,10 +2,13 @@
 
 import json
 import os
+from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
+
+from jsonschema import Draft202012Validator
 
 from azext_capacity_fallback.engine.plan import PlanError, PlanReadError, load_plan, parse_plan
 
@@ -182,16 +185,22 @@ sizes: [Standard_D4s_v5, Standard_D2s_v5]
         self.assertNotIn("odcr", self.parse(plan_data()))
 
     def test_unimplemented_cleanup_and_odcr_options_are_rejected(self):
+        schema_path = files("azext_capacity_fallback").joinpath("schema", "azcap.plan.schema.json")
+        validator = Draft202012Validator(json.loads(schema_path.read_text(encoding="utf-8")))
+        valid = {**plan_data(), "subscriptionId": SUBSCRIPTION}
+        validator.validate(valid)
         cases = (
             (
-                {**plan_data(), "onFailedAttempt": "delete-deployment-resources"},
+                {**valid, "onFailedAttempt": "delete-deployment-resources"},
                 "Failed-attempt cleanup is not implemented",
             ),
             (
-                {**plan_data(), "odcr": {"probe": True}},
+                {**valid, "odcr": {"probe": True}},
                 "ODCR probes are not implemented",
             ),
         )
         for data, message in cases:
-            with self.subTest(message=message), self.assertRaisesRegex(PlanError, message):
-                self.parse(data)
+            with self.subTest(message=message):
+                self.assertFalse(validator.is_valid(data))
+                with self.assertRaisesRegex(PlanError, message):
+                    self.parse(data)

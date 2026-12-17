@@ -7,6 +7,7 @@ import re
 import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import PureWindowsPath
 from typing import TYPE_CHECKING
 
 from .privacy import sanitize_command_output
@@ -19,6 +20,8 @@ if TYPE_CHECKING:
 _PLACEHOLDER = re.compile(r"\{\{([^{}]+)\}\}")
 _PLACEMENT_PLACEHOLDERS = {"location", "vmSize", "zones", "zones:json"}
 _PARAMETER_KEYS = {"location", "vmSize", "zones"}
+_AZ_EXECUTABLES = {"az", "az.exe", "az.cmd", "az.bat"}
+_SUBSCRIPTION_OPTION = "--subscription"
 
 
 class CommandRenderError(ValueError):
@@ -105,6 +108,7 @@ def _replacement(
     candidate: PlacementCandidate,
     *,
     params_file_mode: bool,
+    subscription_id: str | None,
 ) -> str:
     zones = candidate.zones or ()
     replacement: str
@@ -116,6 +120,10 @@ def _replacement(
         replacement = ",".join(str(zone) for zone in zones)
     elif placeholder == "zones:json":
         replacement = json.dumps(list(zones), separators=(",", ":"))
+    elif placeholder == "subscriptionId":
+        if not subscription_id:
+            raise CommandRenderError("{{subscriptionId}} requires a resolved subscription.")
+        replacement = subscription_id
     elif placeholder.startswith("region."):
         key = placeholder[len("region."):]
         overrides = plan.get("regionOverrides", {}).get(candidate.region, {})
@@ -136,12 +144,45 @@ def _replacement(
     return replacement
 
 
+def _bind_azure_deployment_subscription(
+    arguments: tuple[str, ...], subscription_id: str | None
+) -> tuple[str, ...]:
+    if (
+        PureWindowsPath(arguments[0]).name.casefold() not in _AZ_EXECUTABLES
+        or arguments[1:2] != ("deployment",)
+    ):
+        return arguments
+    if not subscription_id:
+        raise CommandRenderError("A resolved subscription is required for a wrapped az deployment.")
+
+    end = arguments.index("--", 2) if "--" in arguments[2:] else len(arguments)
+    values = []
+    for index in range(2, end):
+        option, equals, value = arguments[index].partition("=")
+        if not option.startswith("--") or not _SUBSCRIPTION_OPTION.startswith(option):
+            continue
+        if option != _SUBSCRIPTION_OPTION:
+            raise CommandRenderError("Use the full --subscription option for a wrapped az deployment.")
+        if not equals:
+            value = arguments[index + 1] if index + 1 < end else ""
+        values.append(value)
+    if not values:
+        return (*arguments[:end], _SUBSCRIPTION_OPTION, subscription_id, *arguments[end:])
+    if len(values) != 1 or values[0].casefold() != subscription_id.casefold():
+        raise CommandRenderError(
+            "The wrapped az deployment must target the resolved subscription ID "
+            "using a single --subscription option."
+        )
+    return arguments
+
+
 def render_command(
     command: Sequence[str],
     plan: Plan,
     candidate: PlacementCandidate,
     *,
     params_file_mode: bool = False,
+    subscription_id: str | None = None,
 ) -> tuple[str, ...]:
     """Substitute supported values while preserving each command argument boundary."""
     arguments = normalize_command(command)
@@ -167,6 +208,7 @@ def render_command(
             plan,
             candidate,
             params_file_mode=params_file_mode,
+            subscription_id=subscription_id,
         )
         if params_file_mode and match.group(1) in _PLACEMENT_PLACEHOLDERS:
             raise CommandRenderError(
@@ -177,4 +219,4 @@ def render_command(
     rendered = tuple(_PLACEHOLDER.sub(replace_match, argument) for argument in arguments)
     if any("{{" in argument or "}}" in argument for argument in rendered):
         raise CommandRenderError("A command template contains an incomplete placeholder.")
-    return rendered
+    return _bind_azure_deployment_subscription(rendered, subscription_id)

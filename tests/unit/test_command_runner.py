@@ -12,9 +12,11 @@ from types import SimpleNamespace
 from azext_capacity_fallback.engine.command import (
     CommandExecutionError,
     CommandRenderError,
+    CommandResult,
     render_command,
     run_command,
 )
+from azext_capacity_fallback.engine.privacy import sanitize_text
 
 
 def plan():
@@ -100,6 +102,40 @@ class CommandRunnerTests(unittest.TestCase):
         self.assertIn("tenant-private", result.redacted_diagnostics(include_identifiers=True))
         self.assertNotIn("token-private", result.redacted_diagnostics(include_identifiers=True))
         self.assertNotIn("token-private", repr(result))
+
+    def test_redacts_storage_credentials_and_escaped_values_in_both_identifier_modes(self):
+        output = "\n".join((
+            json.dumps({
+                "password": 'before"password-suffix\\with spaces',
+                "clientSecret": "before\\client-suffix'with spaces",
+                "sharedAccessSignature": "REDACT_ME_SAS",
+            }),
+            r"password='before\'single-suffix\\with spaces'",
+            "Connection: Protocol=https;AccountKey=REDACT_ME_KEY==;EndpointSuffix=example.test",
+            "URL: https://storage.example.test/container?sp=r&sig=REDACT_ME_SIG%3D&sv=example",
+        ))
+        result = CommandResult(1, "", output)
+        for diagnostics in (
+            sanitize_text(output),
+            result.redacted_diagnostics(),
+            result.redacted_diagnostics(include_identifiers=True),
+        ):
+            with self.subTest(diagnostics=diagnostics):
+                for secret in ("-suffix", "REDACT_ME_"):
+                    self.assertNotIn(secret, diagnostics)
+                self.assertIn("EndpointSuffix=example.test", diagnostics)
+                self.assertIn("sig=[REDACTED]&sv=example", diagnostics)
+
+    def test_redacts_resource_names_in_prose_unless_identifiers_are_enabled(self):
+        result = CommandResult(
+            1, 'Resource "private-vm" does not exist.',
+            "Resource group 'private-rg' could not be found.",
+        )
+        self.assertIn("Resource group [REDACTED] could not be found.", result.redacted_diagnostics())
+        self.assertNotIn("private-vm", result.redacted_diagnostics())
+        disclosed = result.redacted_diagnostics(include_identifiers=True)
+        self.assertIn("private-rg", disclosed)
+        self.assertIn("private-vm", disclosed)
 
     def test_runs_rendered_regional_overrides_and_parameter_file_with_local_processes(self):
         selected_plan = plan()

@@ -197,7 +197,7 @@ i.e. within a region try every size first, then alternative zone combinations, a
 
 | # | Check | Source (public API) | Rejection reason codes |
 |---|---|---|---|
-| C1 | Size offered in region for this subscription, and in which zones | `Microsoft.Compute/skus` (Resource SKUs list, filtered by location, include restricted) | `ACCESS_REGION_RESTRICTED`, `ACCESS_ZONE_RESTRICTED`, `ACCESS_OFFER_INELIGIBLE` (QuotaId restriction), `SIZE_UNKNOWN` |
+| C1 | Size offered in region for this subscription, and in which zones | `Microsoft.Compute/skus` ([Resource SKUs list](https://learn.microsoft.com/en-us/rest/api/compute/resource-skus/list), filtered by location, include restricted) | `ACCESS_REGION_RESTRICTED`, `ACCESS_ZONE_RESTRICTED`, `ACCESS_OFFER_INELIGIBLE` (location-scoped QuotaId restriction), `SIZE_UNKNOWN` |
 | C2 | Quota: family vCPU and total regional vCPU: `current + required ≤ limit` | `Microsoft.Compute/locations/{loc}/usages` | `QUOTA_FAMILY_SHORT`, `QUOTA_REGIONAL_SHORT` (include shortfall in vCPUs) |
 | C3 | Zone feasibility: enough unrestricted logical zones for `zones` rule | C1 output + subscription location zone mappings | `ZONES_INSUFFICIENT` |
 | C4 | (optional) Capacity proof via ODCR probe | Capacity reservation create/delete | `CAPACITY_PROBE_FAILED` |
@@ -246,7 +246,7 @@ az capacity-fallback deploy --plan azcap.plan.yaml -- <wrapped command with {{lo
 Examples:
 ```bash
 az capacity-fallback deploy --plan azcap.plan.yaml -- \
-  az deployment group create -g rg-app -f main.bicep \
+  az deployment group create --subscription "{{subscriptionId}}" -g rg-app -f main.bicep \
     -p location={{location}} vmSize={{vmSize}} availabilityZones='{{zones:json}}'
 
 az capacity-fallback deploy --plan azcap.plan.yaml -- \
@@ -263,6 +263,13 @@ names). They can be used as argument values alongside the placement placeholders
 `--params-file-mode`; that mode cannot be combined with inline placement
 placeholders. All substitutions preserve argument boundaries and are passed
 without shell evaluation.
+
+`{{subscriptionId}}` resolves to the subscription selected for the run and
+works in either parameter mode. Direct `az deployment` commands receive that
+ID in `--subscription` if omitted; an explicit value must match the resolved
+ID. The extension cannot infer the target of an arbitrary script or tool:
+configure it to consume `{{subscriptionId}}` or otherwise target the same
+subscription explicitly. Caller defaults are not changed.
 
 Register and test the wrapped argument remainder after `--` through Azure CLI's parser. Preserve argument boundaries without implicit shell evaluation. Capture subprocess output for classification and redacted diagnostics; do not stream raw child output into structured CLI stdout.
 

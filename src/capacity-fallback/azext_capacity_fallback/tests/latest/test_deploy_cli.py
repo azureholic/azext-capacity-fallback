@@ -108,6 +108,7 @@ class DeployCommandContractTests(ExtensionContractHelpers, TestCase):
                 "region-a",
                 "Standard_D2s_v5",
                 "",
+                SUBSCRIPTION,
                 "argument with spaces",
                 "--output",
                 "json",
@@ -127,6 +128,7 @@ class DeployCommandContractTests(ExtensionContractHelpers, TestCase):
                     "{{location}}",
                     "{{vmSize}}",
                     "{{zones}}",
+                    "{{subscriptionId}}",
                     "argument with spaces",
                     "--output",
                     "json",
@@ -158,6 +160,7 @@ class DeployCommandContractTests(ExtensionContractHelpers, TestCase):
                     "{{location}}",
                     "{{vmSize}}",
                     "{{zones}}",
+                    "{{subscriptionId}}",
                     "argument with spaces",
                     "--output",
                     "json",
@@ -254,9 +257,11 @@ class DeployCommandContractTests(ExtensionContractHelpers, TestCase):
                 "no request was filed",
                 request_draft.read_text(encoding="utf-8"),
             )
+            exhausted_decision = read_decision("exhausted", "exhausted")
+            self.assertNotIn("chosen", exhausted_decision)
             exhausted_attempts = [
                 item
-                for item in read_decision("exhausted", "exhausted")["attempts"]
+                for item in exhausted_decision["attempts"]
                 if item["phase"] == "deploy"
             ]
             self.assertEqual(len(exhausted_attempts), 2)
@@ -279,4 +284,4 @@ class DeployCommandContractTests(ExtensionContractHelpers, TestCase):
                 stop_log.read_text(encoding="utf-8").splitlines(),
                 ["region-a"],
             )
-            read_decision("stopped", "failed")
+            self.assertNotIn("chosen", read_decision("stopped", "failed"))

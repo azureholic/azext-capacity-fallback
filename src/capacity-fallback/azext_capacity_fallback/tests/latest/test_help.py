@@ -65,6 +65,7 @@ class HelpContractTests(ExtensionContractHelpers, TestCase):
                 "{{zones}}",
                 "{{zones:json}}",
                 "{{paramsFile}}",
+                "{{subscriptionId}}",
                 "--params-file-mode",
             ):
                 with self.subTest(contract=contract):

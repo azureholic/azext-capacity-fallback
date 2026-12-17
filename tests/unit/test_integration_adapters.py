@@ -226,17 +226,41 @@ class IntegrationAdapterTests(unittest.TestCase):
                 "GITHUB_OUTPUT": str(output_path),
                 "GITHUB_STEP_SUMMARY": str(summary_path),
             }
-            with patch.dict(os.environ, env, clear=False), patch(
-                "subprocess.run",
-                side_effect=_cli_response(calls, returncode=10),
+            for returncode, diagnostic, expected in (
+                (
+                    10,
+                    "ERROR: No viable placement passed pre-flight (access=1, quota=2, zones=3).",
+                    "No viable placement (access=1, quota=2, zones=3).",
+                ),
+                (11, "ERROR: Deployment exhausted after 2 command attempts.", "2 command attempts"),
+                (2, "ERROR: Invalid capacity plan: private-path", "Invalid capacity plan"),
+                (20, "ERROR: (AuthorizationFailed) private-path", "non-fallback error"),
             ):
-                with self.assertRaises(SystemExit) as raised:
+                stderr = io.StringIO()
+                with self.subTest(returncode=returncode), patch.dict(os.environ, env), patch(
+                    "subprocess.run",
+                    side_effect=_cli_response(
+                        calls, returncode=returncode, stderr=diagnostic + "\nprivate-child-output\n",
+                    ),
+                ), contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
                     exec(
                         compile(script, "action.yml", "exec"),
                         {"__name__": "__main__"},
                     )
+                self.assertEqual(raised.exception.code, returncode)
+                self.assertIn(expected, stderr.getvalue())
+                self.assertNotIn("private-", stderr.getvalue())
 
-            self.assertEqual(raised.exception.code, 10)
+            stderr = io.StringIO()
+            installer_failure = subprocess.CompletedProcess([], 3, "", "private-installer-output")
+            with patch.dict(os.environ, env), patch(
+                "subprocess.run", return_value=installer_failure,
+            ) as run, contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
+                exec(compile(script, "action.yml", "exec"), {"__name__": "__main__"})
+            self.assertEqual(raised.exception.code, 3)
+            self.assertIn("installing the selected extension wheel failed", stderr.getvalue())
+            self.assertNotIn("private-installer-output", stderr.getvalue())
+            run.assert_called_once()
             self.assertEqual(output_path.read_text(encoding="utf-8"), "")
             self.assertEqual(summary_path.read_text(encoding="utf-8"), "")
 
@@ -330,7 +354,9 @@ class IntegrationAdapterTests(unittest.TestCase):
                 return subprocess.CompletedProcess(arguments, 0, json.dumps(placement), "")
             return subprocess.CompletedProcess(arguments, 0, "", "")
 
-        with patch.dict(os.environ, {"AZCAP_PLAN": "plan with spaces.yaml"}), patch.object(
+        with patch.dict(os.environ, {
+            "AZCAP_PLAN": "plan with spaces.yaml", "AZURE_SUBSCRIPTION_ID": SUBSCRIPTION,
+        }), patch.object(
             AZD_HOOK["subprocess"], "run", side_effect=run
         ):
             self.assertEqual(AZD_HOOK["main"](), 0)
@@ -346,6 +372,8 @@ class IntegrationAdapterTests(unittest.TestCase):
                     "plan with spaces.yaml",
                     "--output",
                     "json",
+                    "--subscription",
+                    SUBSCRIPTION,
                 ],
                 ["azd", "env", "set", "AZURE_LOCATION", "region-a"],
                 ["azd", "env", "set", "VM_SIZE", "size-a"],
@@ -358,12 +386,13 @@ class IntegrationAdapterTests(unittest.TestCase):
             calls.append(arguments)
             return subprocess.CompletedProcess(arguments, 10, "", "")
 
-        with patch.dict(os.environ, {"AZCAP_PLAN": "plan.yaml"}), patch.object(
+        with patch.dict(os.environ, {"AZCAP_PLAN": "plan.yaml"}, clear=True), patch.object(
             AZD_HOOK["subprocess"], "run", side_effect=failed_preflight
         ):
             self.assertEqual(AZD_HOOK["main"](), 10)
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0][:3], ["az", "capacity-fallback", "preflight"])
+        self.assertNotIn("--subscription", calls[0])
 
 
 if __name__ == "__main__":

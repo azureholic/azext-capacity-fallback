@@ -119,7 +119,9 @@ def build_decision_log(
     if options.include_identifiers:
         decision["subscriptionId"] = subscription_id
 
-    selected = options.chosen or result.chosen
+    selected = options.chosen
+    if decision["outcome"] == "ready" and selected is None:
+        selected = result.chosen
     if selected is not None:
         decision["chosen"] = _placement(selected)
     return decision

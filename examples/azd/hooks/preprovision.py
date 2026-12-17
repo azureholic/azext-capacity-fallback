@@ -15,16 +15,11 @@ def main():
         )
         return 2
 
+    arguments = ["az", "capacity-fallback", "preflight", "--plan", plan_path, "--output", "json"]
+    if subscription := os.environ.get("AZURE_SUBSCRIPTION_ID"):
+        arguments.extend(["--subscription", subscription])
     preflight = subprocess.run(
-        [
-            "az",
-            "capacity-fallback",
-            "preflight",
-            "--plan",
-            plan_path,
-            "--output",
-            "json",
-        ],
+        arguments,
         check=False,
         shell=False,
         stdout=subprocess.PIPE,

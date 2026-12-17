@@ -70,8 +70,11 @@ az capacity-fallback explain --log <decision-log> --markdown-file <report.md> --
 ```
 
 The deploy command accepts `{{location}}`, `{{vmSize}}`, `{{zones}}`, and
-`{{zones:json}}` placeholders. Arguments after `--` are passed literally,
-without shell evaluation. Use `--query location --output tsv` to select one
+`{{zones:json}}` placeholders. Use `{{subscriptionId}}` to pass the resolved
+subscription to a custom wrapper. Direct `az deployment` commands are bound
+to that subscription automatically; conflicting values fail. Argument
+boundaries after `--` are preserved without shell evaluation.
+Use `--query location --output tsv` to select one
 field from a structured command result. The explain command is offline and
 writes Markdown only to the explicit `--markdown-file` path; its metadata
 remains available to Azure CLI output and query options.
@@ -84,6 +87,8 @@ of executable and argument strings. The Azure DevOps template accepts a
 command array and exposes `location`, `vmSize`, `zones` (JSON), and `outcome`
 as step output variables. Both integrations require Azure CLI, Python, and
 authentication established by the caller.
+The GitHub action reports failure categories and available blocker/attempt
+counts without forwarding installer or wrapped-command output.
 
 The Azure Developer CLI example runs the preprovision helper and sets
 `AZURE_LOCATION` and `VM_SIZE`; it is not an azd extension. Bicep and Terraform

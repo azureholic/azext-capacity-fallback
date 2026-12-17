@@ -7,6 +7,7 @@ from collections.abc import Mapping
 
 _REDACTED = "[REDACTED]"
 _SECRET_KEYS = {
+    "accountkey",
     "accesskey",
     "apikey",
     "authorization",
@@ -32,22 +33,25 @@ _IDENTIFIER_KEYS = {
     "tenantname",
     "workload",
 }
-_BEARER_TOKEN = re.compile(r"(?i)\bBearer\s+\S+")
-_SECRET_VALUE = re.compile(
-    r"(?i)\b(client[_-]?secret|access[_-]?token|refresh[_-]?token|"
-    r"password|authorization|api[_-]?key)\b(\s*[:=]\s*)"
-    r"(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)"
+_BEARER_TOKEN = re.compile(r"""(?i)\bBearer\s+[^\s"',;]+""")
+_QUOTED_VALUE = r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
+_SECRET_FIELD = re.compile(
+    r"""(?i)((?<![\w-])["']?(?:"""
+    r"""(?:access|account|api)[_-]?key|authorization|client[_-]?secret|"""
+    r"""password|(?:access[_-]?|refresh[_-]?)?token|secret|shared[_-]?access[_-]?signature"""
+    r""")["']?\s*[:=]\s*)"""
+    rf"""(?:{_QUOTED_VALUE}|(?:Bearer\s+)?[^\s,;]+)"""
 )
-_COMMAND_SECRET_FIELD = re.compile(
-    r"""(?i)(["']?(?:access[_-]?key|api[_-]?key|authorization|client[_-]?secret|"""
-    r"""password|refresh[_-]?token|secret|token)["']?\s*[:=]\s*)"""
-    r"""(?:"[^"]*"|'[^']*'|[^\s,;]+)"""
+_SAS_QUERY_SIGNATURE = re.compile(r"""(?i)([?&](?:amp;)?sig=)[^&#\s"'<>]+""")
+_RESOURCE_NAME_IN_PROSE = re.compile(
+    r"(?i)(\b(?:resource(?:\s+group)?|virtual machine|storage account|deployment)"
+    rf"\s+(?:named\s+)?){_QUOTED_VALUE}"
 )
 _COMMAND_IDENTIFIER_FIELD = re.compile(
     r"""(?i)(["']?(?:customer(?:[_-]?(?:id|name))?|id|name|resource[_-]?group"""
     r"""(?:[_-]?(?:id|name))?|resource[_-]?(?:id|name)|scope|subscription[_-]?id|"""
     r"""target|tenant(?:[_-]?(?:id|name))?|workload)["']?\s*[:=]\s*)"""
-    r"""(?:"[^"]*"|'[^']*'|[^\s,;]+)"""
+    rf"""(?:{_QUOTED_VALUE}|[^\s,;]+)"""
 )
 _ARM_RESOURCE_ID = re.compile(
     r"""(?i)/subscriptions/[^/\s"']+(?:/resourceGroups/[^/\s"']+)?"""
@@ -66,20 +70,18 @@ def subscription_hash(subscription_id: str) -> str:
 
 def sanitize_text(value: str) -> str:
     """Redact credential-shaped text without changing ordinary diagnostic text."""
-    value = _BEARER_TOKEN.sub("Bearer " + _REDACTED, value)
-    return _SECRET_VALUE.sub(lambda match: match.group(1) + match.group(2) + _REDACTED, value)
+    value = _SECRET_FIELD.sub(lambda match: match.group(1) + _REDACTED, value)
+    value = _SAS_QUERY_SIGNATURE.sub(lambda match: match.group(1) + _REDACTED, value)
+    return _BEARER_TOKEN.sub("Bearer " + _REDACTED, value)
 
 
 def sanitize_command_output(value: str, *, include_identifiers: bool = False) -> str:
     """Redact secrets always and child-process identifiers unless explicitly opted in."""
     value = sanitize_text(value)
-    value = _COMMAND_SECRET_FIELD.sub(
-        lambda match: match.group(1) + _REDACTED,
-        value,
-    )
     if include_identifiers:
         return value
     value = _ARM_RESOURCE_ID.sub(_REDACTED, value)
+    value = _RESOURCE_NAME_IN_PROSE.sub(lambda match: match.group(1) + _REDACTED, value)
     value = _COMMAND_IDENTIFIER_FIELD.sub(
         lambda match: match.group(1) + _REDACTED,
         value,

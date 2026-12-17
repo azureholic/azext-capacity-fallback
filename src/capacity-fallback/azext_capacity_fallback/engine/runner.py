@@ -196,7 +196,10 @@ def _execute_candidate(
             else:
                 suppressed.quota_families.add((region_key, family.casefold()))
             return None
-        if candidate_retries >= context.retries_per_candidate:
+        if (
+            candidate_retries >= context.retries_per_candidate
+            or progress.execution_count >= context.max_total
+        ):
             return None
         candidate_retries += 1
         if context.backoff_seconds:
@@ -268,6 +271,7 @@ def run_deployment(
                 plan,
                 candidate,
                 params_file_mode=params_file_mode,
+                subscription_id=subscription_id,
             ),
         )
         for candidate in candidates

@@ -56,14 +56,15 @@ To pass the generated file to a deployment command while retaining the
 extension's bounded fallback behavior:
 
 ```text
-az capacity-fallback deploy --plan <plan.yaml> --params-file-mode -- az deployment group create --resource-group "{{region.resourceGroup}}" --template-file examples/bicep/main.bicep --parameters "{{paramsFile}}"
+az capacity-fallback deploy --plan <plan.yaml> --params-file-mode -- az deployment group create --subscription "{{subscriptionId}}" --resource-group "{{region.resourceGroup}}" --template-file examples/bicep/main.bicep --parameters "{{paramsFile}}"
 ```
 
 The `{{region.resourceGroup}}` value is resolved from the selected region's
 explicit `regionOverrides`; `{{paramsFile}}` is the plan's configured output
-path. Run this only after adding and reviewing the resources your deployment
-needs. This output-only template is useful for checking the parameter
-contract, but does not deploy a VM.
+path. `{{subscriptionId}}` targets the same subscription as preflight without
+changing the Azure CLI default. Run this only after adding and reviewing the
+resources your deployment needs. This output-only template is useful for
+checking the parameter contract, but does not deploy a VM.
 
 Preflight is read-only and confirms access and quota, not live free capacity.
 Only a deployment or a separately authorized capacity reservation proves

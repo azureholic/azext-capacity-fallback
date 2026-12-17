@@ -88,7 +88,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "probe": {"type": "boolean", "default": false},
+        "probe": {"type": "boolean", "const": false, "default": false},
         "mode": {"enum": ["probe-and-release", "probe-and-keep"]}
       }
     },
@@ -117,6 +117,6 @@
         "propertyNames": {"$ref": "#/$defs/nonBlankString"}
       }
     },
-    "onFailedAttempt": {"enum": ["leave", "delete-deployment-resources"], "default": "leave"}
+    "onFailedAttempt": {"const": "leave", "default": "leave"}
   }
 }

@@ -44,6 +44,7 @@ runs:
         import json
         import os
         from pathlib import Path
+        import re
         import secrets
         import subprocess
         import sys
@@ -94,12 +95,35 @@ runs:
                 fail("Azure CLI ('az') is required on the runner.", 127)
             except OSError:
                 fail(f"could not start Azure CLI for {description}.", 127)
-            if result.returncode:
-                fail(f"{description} failed with exit code {result.returncode}.", result.returncode)
             return result
 
 
-        run_az(
+        def placement_failure(result):
+            messages = {
+                2: "Invalid capacity plan or wrapped command. Check the command inputs.",
+                10: "No viable placement passed pre-flight (access, quota, or zones).",
+                11: "Deployment exhausted its attempt budget or viable placements.",
+                20: "Wrapped deployment stopped on a non-fallback error.",
+                21: "A provider, CLI, or output operation failed.",
+            }
+            # Reconstruct only known diagnostics from numeric fields; never forward stderr.
+            patterns = {
+                10: r"ERROR: No viable placement passed pre-flight \(access=([0-9]{1,9}), "
+                    r"quota=([0-9]{1,9}), zones=([0-9]{1,9})\)\.",
+                11: r"ERROR: Deployment exhausted after ([0-9]{1,9}) command attempts\.",
+            }
+            pattern = patterns.get(result.returncode)
+            if pattern:
+                for line in result.stderr.splitlines():
+                    if match := re.fullmatch(pattern, line):
+                        if result.returncode == 10:
+                            access, quota, zones = match.groups()
+                            return f"No viable placement (access={access}, quota={quota}, zones={zones})."
+                        return f"Deployment exhausted after {match[1]} command attempts."
+            return messages.get(result.returncode, "Azure CLI could not run capacity-fallback.")
+
+
+        install = run_az(
             [
                 "extension",
                 "add",
@@ -110,6 +134,9 @@ runs:
             ],
             "installing the selected extension wheel",
         )
+        if install.returncode:
+            fail(f"installing the selected extension wheel failed with exit code {install.returncode}.",
+                 install.returncode)
         arguments = [
             "capacity-fallback",
             mode,
@@ -122,6 +149,8 @@ runs:
             arguments.extend(["--", *command])
 
         result = run_az(arguments, f"capacity-fallback {mode}")
+        if result.returncode:
+            fail(f"{placement_failure(result)} Exit code {result.returncode}.", result.returncode)
         try:
             output = json.loads(result.stdout)
         except json.JSONDecodeError:

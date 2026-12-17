@@ -127,7 +127,7 @@ class FallbackRunnerTests(unittest.TestCase):
     def test_global_budget_counts_retries_and_marks_later_candidate_as_skipped(self):
         selected_plan = plan(
             regions=("region-a", "region-b"),
-            attempts={"maxTotal": 1, "perCandidateRetries": 2, "backoffSeconds": 0},
+            attempts={"maxTotal": 1, "perCandidateRetries": 2, "backoffSeconds": 60},
         )
         provider = provider_for(["region-a", "region-b"], ["size-a"])
         with patch(
@@ -136,7 +136,7 @@ class FallbackRunnerTests(unittest.TestCase):
         ) as run, patch(
             "azext_capacity_fallback.engine.runner.classify_failure",
             return_value=DeploymentFailure("CAPACITY", "AllocationFailed"),
-        ):
+        ), patch("azext_capacity_fallback.engine.runner.time.sleep") as sleep:
             result = run_deployment(
                 selected_plan,
                 ["deploy"],
@@ -147,6 +147,7 @@ class FallbackRunnerTests(unittest.TestCase):
         self.assertEqual(result.outcome, "exhausted")
         self.assertEqual(run.call_count, 1)
         self.assertEqual(result.attempts[1]["reason"], "ATTEMPT_BUDGET_EXHAUSTED")
+        sleep.assert_not_called()
 
     def test_stop_failure_does_not_attempt_another_candidate(self):
         selected_plan = plan(

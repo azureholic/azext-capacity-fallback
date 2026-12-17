@@ -6,6 +6,10 @@ from dataclasses import dataclass
 from azext_capacity_fallback.engine.command import CommandRenderError, render_command
 
 
+SUBSCRIPTION = "11111111-1111-4111-8111-111111111111"
+OTHER_SUBSCRIPTION = "22222222-2222-4222-8222-222222222222"
+
+
 @dataclass(frozen=True)
 class Candidate:
     region: str
@@ -112,6 +116,38 @@ class CommandRenderingTests(unittest.TestCase):
                 Candidate("region-a", "size-a", ()),
                 params_file_mode=True,
             )
+
+    def test_azure_deployment_defaults_to_resolved_subscription(self):
+        arguments = (r"C:\tools\az.cmd", "deployment", "group", "create")
+        placement = Candidate("region-a", "size-a", ())
+        cases = (
+            ((), ("--subscription", SUBSCRIPTION)),
+            (("--subscription", "{{subscriptionId}}"), ("--subscription", SUBSCRIPTION)),
+            ((f"--subscription={SUBSCRIPTION}",), (f"--subscription={SUBSCRIPTION}",)),
+        )
+        for suffix, expected in cases:
+            with self.subTest(suffix=suffix):
+                self.assertEqual(
+                    render_command(
+                        (*arguments, *suffix), plan(), placement,
+                        params_file_mode=True, subscription_id=SUBSCRIPTION,
+                    ),
+                    (*arguments, *expected),
+                )
+
+    def test_azure_deployment_rejects_conflicting_or_ambiguous_subscription(self):
+        cases = (
+            ("--subscription", OTHER_SUBSCRIPTION),
+            (f"--subscription={OTHER_SUBSCRIPTION}", "--subscription", SUBSCRIPTION),
+            ("--subs", OTHER_SUBSCRIPTION),
+            ("--subscription",),
+        )
+        for suffix in cases:
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(CommandRenderError, "subscription"):
+                render_command(
+                    ("az", "deployment", "group", "create", *suffix),
+                    plan(), Candidate("region-a", "size-a", ()), subscription_id=SUBSCRIPTION,
+                )
 
     def test_rejects_missing_values_unknown_parameters_and_out_of_residency_region(self):
         candidate = Candidate("region-a", "size-a", ())

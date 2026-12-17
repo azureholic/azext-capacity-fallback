@@ -103,7 +103,7 @@ class Plan(TypedDict):
     outputs: NotRequired[Outputs]
     parameterMap: NotRequired[ParameterMap]
     regionOverrides: NotRequired[dict[str, dict[str, JsonValue]]]
-    onFailedAttempt: NotRequired[Literal["leave", "delete-deployment-resources"]]
+    onFailedAttempt: NotRequired[Literal["leave"]]
 
 
 class _PlanYamlLoader(yaml.SafeLoader):  # pylint: disable=too-many-ancestors
@@ -200,6 +200,13 @@ def parse_plan(
     validator = _plan_validator()
     error = next(validator.iter_errors(value), None)
     if error is not None:
+        if error.validator == "const":
+            if list(error.absolute_path) == ["odcr", "probe"]:
+                raise PlanError("ODCR probes are not implemented; odcr.probe must be false.")
+            if list(error.absolute_path) == ["onFailedAttempt"]:
+                raise PlanError(
+                    "Failed-attempt cleanup is not implemented; onFailedAttempt must be 'leave'."
+                )
         # Validation messages can include input values; report the field and rule only.
         field = error.absolute_path[0] if error.absolute_path else None
         location = f" field '{field}'" if field in validator.schema["properties"] else ""
@@ -216,13 +223,6 @@ def parse_plan(
         and plan_subscription.lower() != explicit_subscription_id.lower()
     ):
         raise PlanError("Plan subscription and explicit CLI subscription conflict.")
-    if plan.get("onFailedAttempt", "leave") != "leave":
-        raise PlanError(
-            "Failed-attempt cleanup is not implemented; onFailedAttempt must be 'leave'."
-        )
-    odcr = plan.get("odcr")
-    if odcr is not None and odcr.get("probe", False):
-        raise PlanError("ODCR probes are not implemented; odcr.probe must be false.")
     return plan
 
 

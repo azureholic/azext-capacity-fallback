@@ -161,6 +161,8 @@ def _location_info(sku: Mapping[str, object], region: str) -> tuple[bool, tuple[
         for item in location_info
         if isinstance(item.get("location"), str)
         and item["location"].casefold() == region.casefold()
+        and not item.get("extendedLocations")
+        and item.get("type") != "EdgeZone"
     ]
     offered = region.casefold() in {location.casefold() for location in locations} or bool(matches)
     if not offered:
@@ -251,15 +253,14 @@ def _access_reason(
     ):
         raise PreflightError("Azure returned invalid SKU restrictions.")
     for restriction in restrictions:
+        if restriction.get("type") != "Location":
+            continue
         locations = _restriction_locations(restriction)
         if locations and region.casefold() not in locations:
             continue
         if restriction.get("reasonCode") == "QuotaId":
             return "ACCESS_OFFER_INELIGIBLE"
-        if (
-            restriction.get("type") == "Location"
-            and restriction.get("reasonCode") == "NotAvailableForSubscription"
-        ):
+        if restriction.get("reasonCode") == "NotAvailableForSubscription":
             return "ACCESS_REGION_RESTRICTED"
     if zone_mode == "explicit":
         if candidate.zones is None or not set(candidate.zones).issubset(

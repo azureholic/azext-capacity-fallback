@@ -38,9 +38,10 @@ The path is passed as one argument to Azure CLI, so paths containing spaces
 are supported. AZD makes active environment values available to hooks as
 environment variables; see Microsoft's [AZD environment variable
 documentation](https://learn.microsoft.com/azure/developer/azure-developer-cli/manage-environment-variables).
-The hook uses the caller's current Azure CLI subscription and the selected
-`azd` environment; it does not log in, select a subscription, or change
-environments.
+The hook passes the selected `azd` environment's `AZURE_SUBSCRIPTION_ID` to
+preflight as `--subscription` when set. A conflicting plan subscription stops
+the hook. If the variable is unset, the normal plan/CLI subscription rules
+apply. The hook does not log in or change the caller's subscription or environment.
 
 ## Hook behavior
 
