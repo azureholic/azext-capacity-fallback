@@ -302,6 +302,19 @@ class CommandRunnerTests(unittest.TestCase):
                 self.assertEqual(connection, "Connection String=[REDACTED]")
                 self.assertEqual(json.loads(stdout.removeprefix("stdout: ")), {"connectionString": "[REDACTED]"})
 
+    def test_redacts_app_service_publishing_profile_passwords_in_both_identifier_modes(self):
+        result = CommandResult(
+            1, '[{"publishMethod":"MSDeploy","userPWD":"SYNTHETIC_JSON_PASSWORD"}]',
+            '<publishProfile userPWD="SYNTHETIC_XML_PASSWORD&amp;" publishMethod="MSDeploy" />',
+        )
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                stderr, stdout = result.redacted_diagnostics(include_identifiers=include_identifiers).splitlines()
+                self.assertEqual(stderr, 'stderr: <publishProfile userPWD=[REDACTED] publishMethod="MSDeploy" />')
+                self.assertEqual(json.loads(stdout.removeprefix("stdout: ")), [
+                    {"publishMethod": "MSDeploy", "userPWD": "[REDACTED]"},
+                ])
+
     def test_redacts_doubled_quotes_without_leaving_a_secret_suffix(self):
         for value, suffix in (
             ("'first''SYNTHETIC_TAIL';Encrypt=True", ";Encrypt=True"),

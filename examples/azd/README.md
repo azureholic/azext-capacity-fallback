@@ -3,7 +3,8 @@
 This directory contains a `preprovision` hook example only. It is not an
 `azd` extension or a complete application/infrastructure scaffold. Copy the
 hook configuration into an existing `azure.yaml` project that defines its own
-infrastructure.
+infrastructure. Keep the local `.azure/` directory out of source control; this
+repository ignores it.
 
 ## Prerequisites
 

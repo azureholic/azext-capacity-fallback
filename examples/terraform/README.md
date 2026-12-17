@@ -71,7 +71,10 @@ For the deploy wrapper, configure the plan's `outputs.paramsFile` as
 `terraform.auto.tfvars.json` in the Terraform working directory. The extension
 writes `location`, `vmSize`, and `zones` to that file for each candidate.
 Terraform auto-loads the file when the wrapped command runs. Keep generated
-placement files out of source control.
+placement files, local state, and saved plans out of source control. This
+repository ignores `.tfvars` and `.tfvars.json` inputs, `.tfstate` files, and
+plans saved with a `.tfplan` extension. Terraform's dependency lock file
+remains eligible for source control.
 
 Use the wrapper with your actual Terraform resources only after reviewing the
 plan and prerequisites:

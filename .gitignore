@@ -5,3 +5,17 @@ venv/
 build/
 dist/
 *.egg-info/
+
+# Local environment and Terraform deployment artifacts.
+.azure/
+.env
+.env.*
+!.env.example
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log

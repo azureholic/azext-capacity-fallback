@@ -13,7 +13,7 @@ _REDACTED = "[REDACTED]"
 _SECRET_HEADER_NAME = r"(?:proxy[_-]?)?authorization|x[_-]?functions[_-]?key"
 _CONNECTION_FIELD_NAME = r"[\w-]*connection[_ -]?strings?"
 _SECRET_FIELD_NAME = (
-    r"shared[_-]?access[_-]?signature|client[_-]?key[_-]?data|(?:function|system)[_-]?keys?|keys?|pwd|"
+    r"shared[_-]?access[_-]?signature|client[_-]?key[_-]?data|(?:function|system)[_-]?keys?|keys?|(?:user[_-]?)?pwd|"
     r"[\w-]*(?:(?:access|account|api|encryption|master|private|primary|secondary)[_-]?keys?|"
     r"credentials?|passwords?|secrets?|tokens?)"
 )
