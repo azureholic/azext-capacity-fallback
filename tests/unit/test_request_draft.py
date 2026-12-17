@@ -182,7 +182,7 @@ class RequestDraftTests(unittest.TestCase):
                 warnings=(),
             ),
             failure=None,
-            last_command_result=None,
+            last_returncode=None,
         )
         command_context = SimpleNamespace(
             cli_ctx=SimpleNamespace(data={"subscription_id": SUBSCRIPTION})

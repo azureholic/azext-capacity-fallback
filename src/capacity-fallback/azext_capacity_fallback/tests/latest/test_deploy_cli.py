@@ -270,6 +270,8 @@ class DeployCommandContractTests(ExtensionContractHelpers, TestCase):
             stop_code = (
                 "import pathlib,sys; "
                 "pathlib.Path(sys.argv[2]).open('a').write(sys.argv[1]+'\\n'); "
+                "print('synthetic-opaque-stdout'); "
+                "sys.stderr.write('synthetic-opaque-stderr\\n'); "
                 "sys.stderr.write('ERROR: (RequestDisallowedByPolicy) policy denied\\n'); "
                 "raise SystemExit(1)"
             )
@@ -277,9 +279,14 @@ class DeployCommandContractTests(ExtensionContractHelpers, TestCase):
                 "stopped",
                 plan_payload("stopped", regions=("region-a", "region-b")),
                 [sys.executable, "-c", stop_code, "{{location}}", str(stop_log)],
+                options=("--include-identifiers",),
             )
             self.assertEqual(stopped.returncode, 20, stopped.stdout + stopped.stderr)
             self.assertEqual(stopped.stdout, "")
+            self.assertIn("RequestDisallowedByPolicy", stopped.stderr)
+            self.assertIn("Wrapped deployment command exited with code 1.", stopped.stderr)
+            self.assertNotIn("synthetic-opaque-", stopped.stderr)
+            self.assertNotIn("policy denied", stopped.stderr)
             self.assertEqual(
                 stop_log.read_text(encoding="utf-8").splitlines(),
                 ["region-a"],

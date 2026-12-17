@@ -9,6 +9,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from azext_capacity_fallback.custom import deploy, explain, preflight
+from azext_capacity_fallback.engine.command import CommandResult
 from azext_capacity_fallback.engine.preflight import QuotaWarning
 from azext_capacity_fallback.engine.request_draft import REQUEST_DRAFT_PATH
 
@@ -96,7 +97,7 @@ class CliHandlerTests(TestCase):
                 category="STOP",
                 error_code="RequestDisallowedByPolicy",
             ),
-            last_command_result=None,
+            last_returncode=None,
         )
         with patch("azext_capacity_fallback.custom.AzCliProvider"), patch(
             "azext_capacity_fallback.custom.run_deployment",
@@ -133,6 +134,34 @@ class CliHandlerTests(TestCase):
                                 deployment_command=["--", "echo", "deployment"],
                             )
                         self.assertEqual(raised.exception.code, expected_code)
+
+    def test_failed_deploy_logs_metadata_without_replaying_unlabeled_child_output(self):
+        context = SimpleNamespace(cli_ctx=object())
+        path = self.plan_path({
+            **valid_plan(),
+            "attempts": {"maxTotal": 1, "perCandidateRetries": 0, "backoffSeconds": 0},
+        })
+        for returncode, output, exit_code, reported in (
+            (7, "ERROR: (AllocationFailed) Placement failed.", 11, "exhausted after 1 command attempts"),
+            (8, "ERROR: (RequestDisallowedByPolicy) Policy denied.", 20, "RequestDisallowedByPolicy"),
+            (-15, "ERROR: (AllocationFailed) Placement failed.", 20, "terminated by signal 15"),
+        ):
+            child = CommandResult(returncode, "synthetic-opaque-stdout\n", f"synthetic-opaque-stderr\n{output}")
+            for include_identifiers in (False, True):
+                with self.subTest(returncode=returncode, include_identifiers=include_identifiers), patch(
+                    "azext_capacity_fallback.engine.runner.run_command", return_value=child,
+                ) as run, self.assertLogs("cli.azext_capacity_fallback.custom", level="ERROR") as logs:
+                    with self.assertRaises(SystemExit) as raised:
+                        deploy(
+                            context, path, skip_preflight=True, include_identifiers=include_identifiers,
+                            deployment_command=["--", "deploy"],
+                        )
+                    self.assertEqual(raised.exception.code, exit_code)
+                    run.assert_called_once()
+                    diagnostics = "\n".join(logs.output)
+                    self.assertIn(reported, diagnostics)
+                    self.assertNotIn("synthetic-opaque-", diagnostics)
+                    self.assertNotIn(output, diagnostics)
 
     def test_deploy_requires_wrapped_command(self):
         path = self.plan_path(valid_plan())

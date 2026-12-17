@@ -167,6 +167,25 @@ class FallbackRunnerTests(unittest.TestCase):
         self.assertEqual(run.call_count, 2)
         self.assertEqual(result.attempts[0]["errorCode"], "AllocationFailed")
 
+    def test_does_not_retry_or_advance_after_child_termination(self):
+        selected_plan = plan(
+            regions=("region-a", "region-b"),
+            attempts={"maxTotal": 3, "perCandidateRetries": 1, "backoffSeconds": 0},
+        )
+        for returncode in (-15, -9):
+            child = CommandResult(returncode, "", "ERROR: (AllocationFailed) Placement failed.")
+            with self.subTest(returncode=returncode), patch(
+                "azext_capacity_fallback.engine.runner.run_command",
+                side_effect=(child, process()),
+            ) as run:
+                result = run_deployment(
+                    selected_plan, ["deploy"], provider=None, subscription_id=SUBSCRIPTION, skip_preflight=True,
+                )
+                self.assertEqual(result.outcome, "failed")
+                self.assertEqual(result.failure, DeploymentFailure("STOP"))
+                run.assert_called_once()
+                self.assertEqual(len(result.attempts), 1)
+
     def test_global_budget_counts_retries_and_marks_later_candidate_as_skipped(self):
         selected_plan = plan(
             regions=("region-a", "region-b"),

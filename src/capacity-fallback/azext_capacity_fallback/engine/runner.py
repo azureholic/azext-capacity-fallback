@@ -11,7 +11,6 @@ from ..providers.interface import IAzureCapacityProvider
 from .candidates import CandidateError, PlacementCandidate, expand_candidates
 from .command import (
     CommandRenderError,
-    CommandResult,
     normalize_command,
     render_command,
     run_command,
@@ -36,7 +35,7 @@ class FallbackResult:
     chosen: PlacementCandidate | None
     attempts: tuple[Mapping[str, object], ...]
     failure: DeploymentFailure | None = None
-    last_command_result: CommandResult | None = field(default=None, repr=False)
+    last_returncode: int | None = None
     notes: tuple[str, ...] = ()
 
 
@@ -57,7 +56,7 @@ class _RunProgress:
     number: int
     execution_count: int = 0
     last_failure: DeploymentFailure | None = None
-    last_command_result: CommandResult | None = None
+    last_returncode: int | None = None
 
 
 @dataclass
@@ -143,9 +142,10 @@ def _execute_candidate(
                 )
             write_parameter_file(context.plan, candidate, parameter_path)
 
-        progress.last_command_result = run_command(rendered_command)
+        command_result = run_command(rendered_command)
+        progress.last_returncode = command_result.returncode
         progress.execution_count += 1
-        if progress.last_command_result.returncode == 0:
+        if command_result.returncode == 0:
             progress.attempts.append(
                 _attempt_record(candidate, progress.number, "succeeded")
             )
@@ -157,11 +157,14 @@ def _execute_candidate(
                 notes=tuple(context.notes),
             )
 
-        progress.last_failure = classify_failure(
-            stdout=progress.last_command_result.stdout,
-            stderr=progress.last_command_result.stderr,
-            executable=rendered_command[0],
-        )
+        if command_result.returncode < 0:
+            progress.last_failure = DeploymentFailure("STOP")
+        else:
+            progress.last_failure = classify_failure(
+                stdout=command_result.stdout,
+                stderr=command_result.stderr,
+                executable=rendered_command[0],
+            )
         progress.attempts.append(
             _attempt_record(
                 candidate,
@@ -179,7 +182,7 @@ def _execute_candidate(
                 None,
                 tuple(progress.attempts),
                 failure=progress.last_failure,
-                last_command_result=progress.last_command_result,
+                last_returncode=progress.last_returncode,
                 notes=tuple(context.notes),
             )
         if progress.last_failure.category == "ACCESS":
@@ -315,6 +318,6 @@ def run_deployment(
         None,
         tuple(progress.attempts),
         failure=progress.last_failure,
-        last_command_result=progress.last_command_result,
+        last_returncode=progress.last_returncode,
         notes=tuple(context.notes),
     )

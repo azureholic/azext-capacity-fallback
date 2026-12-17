@@ -251,15 +251,7 @@ def _write_request_draft_if_requested(
     )
 
 
-def _last_deployment_diagnostic(result, include_identifiers):
-    if result.last_command_result is None:
-        return ""
-    return result.last_command_result.redacted_diagnostics(
-        include_identifiers=include_identifiers
-    )
-
-
-def _deployment_cli_result(result, *, skip_preflight, include_identifiers):
+def _deployment_cli_result(result, *, skip_preflight):
     if skip_preflight:
         logger.warning(
             "Pre-flight was skipped; access, quota, and zone feasibility were not checked."
@@ -277,6 +269,14 @@ def _deployment_cli_result(result, *, skip_preflight, include_identifiers):
             blockers["zones"],
         )
         raise SystemExit(10)
+
+    returncode = result.last_returncode
+    if result.outcome in ("failed", "exhausted") and returncode is not None:
+        if returncode < 0:
+            logger.error("Wrapped deployment command was terminated by signal %d.", -returncode)
+        else:
+            logger.error("Wrapped deployment command exited with code %d.", returncode)
+
     if result.outcome == "failed":
         failure = result.failure
         error_code = (
@@ -284,11 +284,9 @@ def _deployment_cli_result(result, *, skip_preflight, include_identifiers):
             if failure is not None
             else "STOP"
         )
-        diagnostic = _last_deployment_diagnostic(result, include_identifiers)
         logger.error(
-            "Wrapped deployment stopped on a non-fallback error (%s).%s",
+            "Wrapped deployment stopped on a non-fallback error (%s).",
             error_code,
-            f"\n{diagnostic}" if diagnostic else "",
         )
         raise SystemExit(20)
     if result.outcome == "exhausted":
@@ -296,12 +294,7 @@ def _deployment_cli_result(result, *, skip_preflight, include_identifiers):
             attempt.get("result") != "rejected"
             for attempt in result.attempts
         )
-        diagnostic = _last_deployment_diagnostic(result, include_identifiers)
-        logger.error(
-            "Deployment exhausted after %d command attempts.%s",
-            attempt_count,
-            f"\n{diagnostic}" if diagnostic else "",
-        )
+        logger.error("Deployment exhausted after %d command attempts.", attempt_count)
         raise SystemExit(11)
 
     chosen = result.chosen
@@ -366,11 +359,7 @@ def deploy(  # pylint: disable=too-many-positional-arguments
         emit_request_draft=emit_request_draft,
         include_identifiers=include_identifiers,
     )
-    return _deployment_cli_result(
-        result,
-        skip_preflight=skip_preflight,
-        include_identifiers=include_identifiers,
-    )
+    return _deployment_cli_result(result, skip_preflight=skip_preflight)
 
 
 def explain(cmd, log, markdown_file):  # pylint: disable=unused-argument

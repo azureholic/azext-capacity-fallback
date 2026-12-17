@@ -82,31 +82,13 @@ meanings.
 - Fallback never selects a region outside `residency.allowedRegions`.
 - Subscription, tenant, workload, and resource identifiers are redacted or
   hashed by default. `--include-identifiers` is an explicit opt-in and never
-  reveals credentials, tokens, or secrets. Diagnostics redact authorization
-  headers, URI credentials, secret command options, encryption keys, and
-  service-specific secret fields such as
-  [Azure Storage key collections](https://learn.microsoft.com/en-us/rest/api/storagerp/storage-accounts/list-keys),
-  [Cosmos DB master keys](https://learn.microsoft.com/en-us/rest/api/cosmos-db-resource-provider/database-accounts/list-keys),
-  [Key Vault secret bundles](https://learn.microsoft.com/en-us/rest/api/keyvault/secrets/get-secret/get-secret),
-  [Functions host keys](https://learn.microsoft.com/en-us/rest/api/appservice/web-apps/list-host-keys),
-  [Functions access keys in `x-functions-key` headers and HTTP URL `code` parameters](https://learn.microsoft.com/en-us/azure/azure-functions/function-keys-how-to#use-access-keys),
-  [App Service publishing-profile passwords](https://learn.microsoft.com/en-us/rest/api/appservice/web-apps/list-publishing-profile-xml-with-secrets),
-  Terraform outputs marked sensitive,
-  [kubeconfig `client-key-data`](https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/#AuthInfo),
-  and values of secret-named settings such as `CLIENT_SECRET` and
-  `AZURE_OPENAI_KEY`. YAML-style `name`/`value` diagnostics are suppressed
-  rather than replayed. Diagnostics also redact connection-string fields and
-  passwords, including `Pwd` and
-  [doubled quote escapes](https://learn.microsoft.com/en-us/sql/connect/ado-net/connection-strings#quote-values).
-  Standalone PEM and OpenSSH private-key blocks are redacted in text and inside
-  JSON strings, even if the closing marker is missing.
-  Terminal styling is stripped before matching secrets. Malformed JSON-like
-  objects and arrays, including JSON with duplicate keys, are suppressed.
-  When a secret's end cannot be determined, the rest of that diagnostic text
-  is omitted; a semicolon does not delimit an unquoted credential. Identifier
-  redaction covers ARM scopes, quoted resource names,
-  and command options such as `--resource-group`, including inside encoded
-  JSON.
+  permits secret disclosure. Wrapped deployment stdout and stderr are used
+  for classification only: the CLI never echoes either stream, even with
+  `--include-identifiers`. Failure diagnostics report the outcome, a known
+  error code when available, and the child exit status or terminating signal.
+  Use the decision log for per-attempt placement and failure classifications.
+  A signal-terminated command stops the run, even if earlier output reports a
+  retryable failure.
 - Failed-attempt cleanup is not implemented; deployments leave resources in
   place. Only `onFailedAttempt: leave` is accepted; delete-mode plans fail
   validation.

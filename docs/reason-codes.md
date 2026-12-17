@@ -26,10 +26,11 @@ is still evaluated independently.
 | `CAPACITY` | `AllocationFailed`, `ZonalAllocationFailed`, `OverconstrainedAllocationRequest`, `OverconstrainedZonalAllocationRequest` | Azure could not place the requested VMs with the given constraints. |
 | `ACCESS` | `SkuNotAvailable` | The requested SKU is unavailable for the subscription, region, or zone. |
 | `QUOTA` | `QuotaExceeded`; `OperationNotAllowed` only when that error's own message mentions quota or a core/vCPU limit | The request exceeded a quota. This classification does not choose the deployment runner's quota policy. |
-| `STOP` | `RequestDisallowedByPolicy`, `InvalidTemplate`, `AuthorizationFailed`, non-quota `OperationNotAllowed`, Python tracebacks, or unrecognized failures | Do not fall back. A stop reason overrides a retryable sibling; conflicting retryable classes also stop. |
+| `STOP` | `RequestDisallowedByPolicy`, `InvalidTemplate`, `AuthorizationFailed`, non-quota `OperationNotAllowed`, Python tracebacks, signal termination, or unrecognized failures | Do not fall back. A stop reason overrides a retryable sibling; conflicting retryable classes also stop. |
 
 Classification returns only the class and a recognized code, not raw diagnostic
 text. Pre-flight reasons are separate from these deployment failure classes.
+Signal termination bypasses classification of child output and stops the run.
 
 ## Pre-flight placement reasons
 

@@ -18,7 +18,7 @@ from azext_capacity_fallback.engine.command import (
     render_command,
     run_command,
 )
-from azext_capacity_fallback.engine.privacy import sanitize_text
+from azext_capacity_fallback.engine.privacy import sanitize_command_output, sanitize_text
 
 
 def plan():
@@ -32,6 +32,14 @@ def plan():
 
 def candidate(zones):
     return SimpleNamespace(region="region-a", size="size-a", zones=zones)
+
+
+def sanitize_streams(result: CommandResult, *, include_identifiers: bool = False) -> str:
+    return "\n".join(
+        f"{label}: {sanitize_command_output(output, include_identifiers=include_identifiers).rstrip()}"
+        for label, output in (("stderr", result.stderr), ("stdout", result.stdout))
+        if output
+    )
 
 
 class CommandRunnerTests(unittest.TestCase):
@@ -55,10 +63,6 @@ class CommandRunnerTests(unittest.TestCase):
         self.assertEqual(result.stderr, "child stderr\n")
         self.assertEqual(parent_stdout.getvalue(), "")
         self.assertEqual(parent_stderr.getvalue(), "")
-        self.assertEqual(
-            result.redacted_diagnostics(),
-            "stderr: child stderr\nstdout: child stdout",
-        )
 
     def test_passes_shell_metacharacters_as_literal_arguments(self):
         literal = "&& echo this must remain data"
@@ -112,7 +116,7 @@ class CommandRunnerTests(unittest.TestCase):
         }
         code = "import json,sys; print(json.dumps(json.loads(sys.argv[1])))"
         result = run_command([sys.executable, "-c", code, json.dumps(payload)])
-        diagnostics = result.redacted_diagnostics()
+        diagnostics = sanitize_streams(result)
 
         self.assertEqual(json.loads(result.stdout), payload)
         for identifier in (
@@ -124,8 +128,8 @@ class CommandRunnerTests(unittest.TestCase):
             self.assertNotIn(identifier, diagnostics)
         self.assertNotIn("token-private", diagnostics)
         self.assertNotIn("bearer-private", diagnostics)
-        self.assertIn("tenant-private", result.redacted_diagnostics(include_identifiers=True))
-        self.assertNotIn("token-private", result.redacted_diagnostics(include_identifiers=True))
+        self.assertIn("tenant-private", sanitize_streams(result, include_identifiers=True))
+        self.assertNotIn("token-private", sanitize_streams(result, include_identifiers=True))
         self.assertNotIn("token-private", repr(result))
 
     def test_redacts_storage_credentials_and_escaped_values_in_both_identifier_modes(self):
@@ -142,8 +146,8 @@ class CommandRunnerTests(unittest.TestCase):
         result = CommandResult(1, "", output)
         for diagnostics in (
             sanitize_text(output),
-            result.redacted_diagnostics(),
-            result.redacted_diagnostics(include_identifiers=True),
+            sanitize_streams(result),
+            sanitize_streams(result, include_identifiers=True),
         ):
             with self.subTest(diagnostics=diagnostics):
                 for secret in ("-suffix", "REDACT_ME_"):
@@ -166,7 +170,7 @@ class CommandRunnerTests(unittest.TestCase):
         result = CommandResult(1, diagnostic, json.dumps({"message": encoded}))
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                stderr, stdout = result.redacted_diagnostics(include_identifiers=include_identifiers).splitlines()
+                stderr, stdout = sanitize_streams(result, include_identifiers=include_identifiers).splitlines()
                 message = json.loads(stderr.removeprefix("stderr: "))["message"]
                 self.assertEqual(json.loads(message), {"detail": expected})
                 self.assertEqual(stdout, "stdout: " + expected)
@@ -184,7 +188,7 @@ class CommandRunnerTests(unittest.TestCase):
         result = CommandResult(1, stdout, stderr)
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                diagnostics = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                diagnostics = sanitize_streams(result, include_identifiers=include_identifiers)
                 self.assertNotIn("SYNTHETIC_", diagnostics)
                 self.assertIn("admin_password=[REDACTED]", diagnostics)
                 self.assertIn('"status": "Failed"', diagnostics)
@@ -201,7 +205,7 @@ class CommandRunnerTests(unittest.TestCase):
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
                 self.assertEqual(
-                    result.redacted_diagnostics(include_identifiers=include_identifiers),
+                    sanitize_streams(result, include_identifiers=include_identifiers),
                     "stderr: Authorization: [REDACTED]\n"
                     "Proxy-Authorization: [REDACTED]\n"
                     "Authorization: [REDACTED]\n"
@@ -218,7 +222,7 @@ class CommandRunnerTests(unittest.TestCase):
         )
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                diagnostics = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                diagnostics = sanitize_streams(result, include_identifiers=include_identifiers)
                 self.assertEqual(
                     json.loads(diagnostics.removeprefix("stderr: ERROR: ")),
                     {
@@ -232,7 +236,7 @@ class CommandRunnerTests(unittest.TestCase):
         result = CommandResult(1, "", json.dumps({"message": "response: " + embedded}))
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                diagnostics = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                diagnostics = sanitize_streams(result, include_identifiers=include_identifiers)
                 message = json.loads(diagnostics.removeprefix("stderr: "))["message"]
                 self.assertEqual(
                     json.loads(message.removeprefix("response: ")),
@@ -252,7 +256,7 @@ class CommandRunnerTests(unittest.TestCase):
                 with self.subTest(field=field, include_identifiers=include_identifiers):
                     result = CommandResult(1, "", f"ERROR: {field}{value}")
                     self.assertEqual(
-                        result.redacted_diagnostics(include_identifiers=include_identifiers),
+                        sanitize_streams(result, include_identifiers=include_identifiers),
                         f"stderr: ERROR: {field}[REDACTED]",
                     )
 
@@ -265,7 +269,7 @@ class CommandRunnerTests(unittest.TestCase):
         }), "secondary_key=SYNTHETIC_SECONDARY_KEY; key=SYNTHETIC_KEY")
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                diagnostics = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                diagnostics = sanitize_streams(result, include_identifiers=include_identifiers)
                 self.assertNotIn("SYNTHETIC_", diagnostics)
                 self.assertIn("secondary_key=[REDACTED]", diagnostics)
                 self.assertIn('"keys": "[REDACTED]"', diagnostics)
@@ -282,7 +286,7 @@ class CommandRunnerTests(unittest.TestCase):
                 with self.subTest(diagnostic=diagnostic, include_identifiers=include_identifiers):
                     result = CommandResult(1, "", diagnostic)
                     self.assertEqual(
-                        result.redacted_diagnostics(include_identifiers=include_identifiers),
+                        sanitize_streams(result, include_identifiers=include_identifiers),
                         "stderr: " + expected,
                     )
 
@@ -295,8 +299,8 @@ class CommandRunnerTests(unittest.TestCase):
         )
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                stderr, connection, stdout = result.redacted_diagnostics(
-                    include_identifiers=include_identifiers,
+                stderr, connection, stdout = sanitize_streams(
+                    result, include_identifiers=include_identifiers,
                 ).splitlines()
                 self.assertEqual(stderr, "stderr: Server=example.test;Pwd=[REDACTED];Encrypt=True")
                 self.assertEqual(connection, "Connection String=[REDACTED]")
@@ -309,7 +313,7 @@ class CommandRunnerTests(unittest.TestCase):
         )
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                stderr, stdout = result.redacted_diagnostics(include_identifiers=include_identifiers).splitlines()
+                stderr, stdout = sanitize_streams(result, include_identifiers=include_identifiers).splitlines()
                 self.assertEqual(stderr, 'stderr: <publishProfile userPWD=[REDACTED] publishMethod="MSDeploy" />')
                 self.assertEqual(json.loads(stdout.removeprefix("stdout: ")), [
                     {"publishMethod": "MSDeploy", "userPWD": "[REDACTED]"},
@@ -326,7 +330,7 @@ class CommandRunnerTests(unittest.TestCase):
                 with self.subTest(value=value, include_identifiers=include_identifiers):
                     result = CommandResult(1, "", "Password=" + value)
                     self.assertEqual(
-                        result.redacted_diagnostics(include_identifiers=include_identifiers),
+                        sanitize_streams(result, include_identifiers=include_identifiers),
                         "stderr: Password=[REDACTED]" + suffix,
                     )
 
@@ -339,7 +343,7 @@ class CommandRunnerTests(unittest.TestCase):
         }))
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                stderr, stdout = result.redacted_diagnostics(include_identifiers=include_identifiers).splitlines()
+                stderr, stdout = sanitize_streams(result, include_identifiers=include_identifiers).splitlines()
                 self.assertEqual(stdout, "stdout: Password=[REDACTED]")
                 structured = json.loads(stderr.removeprefix("stderr: "))
                 self.assertEqual(structured["detail"], "Password=[REDACTED]")
@@ -352,7 +356,7 @@ class CommandRunnerTests(unittest.TestCase):
         result = CommandResult(1, raw, json.dumps({"message": encoded}))
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                diagnostics = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                diagnostics = sanitize_streams(result, include_identifiers=include_identifiers)
                 self.assertNotIn("SYNTHETIC_", diagnostics)
                 self.assertIn("client-key-data: [REDACTED]", diagnostics)
                 message = json.loads(diagnostics.splitlines()[0].removeprefix("stderr: "))["message"]
@@ -365,7 +369,7 @@ class CommandRunnerTests(unittest.TestCase):
         result = CommandResult(1, raw, json.dumps({"message": raw}))
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                stderr, stdout = result.redacted_diagnostics(include_identifiers=include_identifiers).splitlines()
+                stderr, stdout = sanitize_streams(result, include_identifiers=include_identifiers).splitlines()
                 self.assertEqual(json.loads(stderr.removeprefix("stderr: ")), {"message": "[REDACTED]"})
                 self.assertEqual(stdout, "stdout: [REDACTED]")
 
@@ -377,7 +381,7 @@ class CommandRunnerTests(unittest.TestCase):
             result = CommandResult(1, raw, json.dumps({"message": raw}))
             for include_identifiers in (False, True):
                 with self.subTest(raw=raw, include_identifiers=include_identifiers):
-                    stderr, stdout = result.redacted_diagnostics(include_identifiers=include_identifiers).splitlines()
+                    stderr, stdout = sanitize_streams(result, include_identifiers=include_identifiers).splitlines()
                     self.assertEqual(stdout, "stdout: [REDACTED]")
                     self.assertEqual(json.loads(stderr.removeprefix("stderr: ")), {"message": "[REDACTED]"})
 
@@ -388,7 +392,7 @@ class CommandRunnerTests(unittest.TestCase):
         )
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                stderr, stdout = result.redacted_diagnostics(include_identifiers=include_identifiers).splitlines()
+                stderr, stdout = sanitize_streams(result, include_identifiers=include_identifiers).splitlines()
                 self.assertEqual(stderr, "stderr: [INFO] encryption_key: [REDACTED]")
                 self.assertEqual(json.loads(stdout.removeprefix("stdout: ")), {
                     "encryptionKey": "[REDACTED]",
@@ -403,7 +407,7 @@ class CommandRunnerTests(unittest.TestCase):
             for include_identifiers in (False, True):
                 with self.subTest(payload=payload, include_identifiers=include_identifiers):
                     result = CommandResult(1, "", json.dumps(payload))
-                    diagnostic = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                    diagnostic = sanitize_streams(result, include_identifiers=include_identifiers)
                     self.assertEqual(json.loads(diagnostic.removeprefix("stderr: ")), expected)
 
     def test_redacts_cosmos_master_keys_in_both_identifier_modes(self):
@@ -413,7 +417,7 @@ class CommandRunnerTests(unittest.TestCase):
         result = CommandResult(1, "", json.dumps(response))
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                diagnostic = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                diagnostic = sanitize_streams(result, include_identifiers=include_identifiers)
                 self.assertEqual(
                     json.loads(diagnostic.removeprefix("stderr: ")), dict.fromkeys(response, "[REDACTED]"),
                 )
@@ -427,7 +431,7 @@ class CommandRunnerTests(unittest.TestCase):
         result = CommandResult(1, "", json.dumps({**response, "status": "failed"}))
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                diagnostic = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                diagnostic = sanitize_streams(result, include_identifiers=include_identifiers)
                 self.assertEqual(
                     json.loads(diagnostic.removeprefix("stderr: ")),
                     {**dict.fromkeys(response, "[REDACTED]"), "status": "failed"},
@@ -448,8 +452,8 @@ class CommandRunnerTests(unittest.TestCase):
         )
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                stderr, stdout, header = result.redacted_diagnostics(
-                    include_identifiers=include_identifiers,
+                stderr, stdout, header = sanitize_streams(
+                    result, include_identifiers=include_identifiers,
                 ).splitlines()
                 self.assertEqual(stdout, "stdout: GET https://function.example.test/api/run?code=[REDACTED]&mode=check")
                 self.assertEqual(header, "X-FUNCTIONS-KEY: [REDACTED]")
@@ -469,8 +473,8 @@ class CommandRunnerTests(unittest.TestCase):
             result = CommandResult(1, raw, json.dumps({"debug": raw, "certificate": certificate}))
             for include_identifiers in (False, True):
                 with self.subTest(label=label, include_identifiers=include_identifiers):
-                    stderr, stdout = result.redacted_diagnostics(
-                        include_identifiers=include_identifiers,
+                    stderr, stdout = sanitize_streams(
+                        result, include_identifiers=include_identifiers,
                     ).split("\nstdout: ", 1)
                     self.assertEqual(stdout, "[REDACTED]" + suffix)
                     self.assertEqual(json.loads(stderr.removeprefix("stderr: ")), {
@@ -485,7 +489,7 @@ class CommandRunnerTests(unittest.TestCase):
         }))
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                diagnostic = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                diagnostic = sanitize_streams(result, include_identifiers=include_identifiers)
                 output = json.loads(diagnostic.removeprefix("stderr: "))
                 self.assertEqual(output["bundle"], {
                     "id": identifier if include_identifiers else "[REDACTED]",
@@ -505,7 +509,7 @@ class CommandRunnerTests(unittest.TestCase):
         result = CommandResult(1, raw, json.dumps({"message": raw}))
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                stderr, stdout = result.redacted_diagnostics(include_identifiers=include_identifiers).splitlines()
+                stderr, stdout = sanitize_streams(result, include_identifiers=include_identifiers).splitlines()
                 expected = [
                     {"name": setting["name"] if include_identifiers else "[REDACTED]", "value": value}
                     for setting, value in zip(settings, ("[REDACTED]", "[REDACTED]", "[REDACTED]", "info"))
@@ -522,8 +526,8 @@ class CommandRunnerTests(unittest.TestCase):
             result = CommandResult(1, raw, json.dumps({"message": raw}))
             for include_identifiers in (False, True):
                 with self.subTest(raw=raw, include_identifiers=include_identifiers):
-                    stderr, stdout = result.redacted_diagnostics(
-                        include_identifiers=include_identifiers,
+                    stderr, stdout = sanitize_streams(
+                        result, include_identifiers=include_identifiers,
                     ).split("\nstdout: ", 1)
                     self.assertEqual(stdout, "[REDACTED]")
                     self.assertEqual(json.loads(stderr.removeprefix("stderr: ")), {"message": "[REDACTED]"})
@@ -542,7 +546,7 @@ class CommandRunnerTests(unittest.TestCase):
                 with self.subTest(arguments=arguments, include_identifiers=include_identifiers):
                     result = CommandResult(1, "", prefix + arguments)
                     self.assertEqual(
-                        result.redacted_diagnostics(include_identifiers=include_identifiers),
+                        sanitize_streams(result, include_identifiers=include_identifiers),
                         "stderr: " + prefix + expected,
                     )
 
@@ -553,7 +557,7 @@ class CommandRunnerTests(unittest.TestCase):
         }))
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                output = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                output = sanitize_streams(result, include_identifiers=include_identifiers)
                 self.assertEqual(json.loads(output.removeprefix("stderr: ")), {
                     "db_uri": {"sensitive": True, "value": "[REDACTED]"},
                     "region": {"sensitive": False, "value": "example-region"},
@@ -565,7 +569,7 @@ class CommandRunnerTests(unittest.TestCase):
         result = CommandResult(1, "", json.dumps({"message": embedded}))
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
-                output = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                output = sanitize_streams(result, include_identifiers=include_identifiers)
                 decoded = json.loads(json.loads(output.removeprefix("stderr: "))["message"])
                 self.assertEqual(decoded["name"], "private-vm" if include_identifiers else "[REDACTED]")
                 self.assertEqual(
@@ -584,9 +588,10 @@ class CommandRunnerTests(unittest.TestCase):
             1, 'Resource "private-vm" does not exist.\n' + arm_diagnostic,
             "Resource group 'private-rg' could not be found.",
         )
-        self.assertIn("Resource group [REDACTED] could not be found.", result.redacted_diagnostics())
-        self.assertNotIn("private-vm", result.redacted_diagnostics())
-        disclosed = result.redacted_diagnostics(include_identifiers=True)
+        redacted = sanitize_streams(result)
+        self.assertIn("Resource group [REDACTED] could not be found.", redacted)
+        self.assertNotIn("private-vm", redacted)
+        disclosed = sanitize_streams(result, include_identifiers=True)
         self.assertIn("private-rg", disclosed)
         self.assertIn("private-vm", disclosed)
         self.assertIn(arm_diagnostic, disclosed)
@@ -603,10 +608,10 @@ class CommandRunnerTests(unittest.TestCase):
             with self.subTest(arguments=arguments):
                 encoded = json.dumps({"message": prefix + arguments, "status": "Failed"})
                 result = CommandResult(1, "", encoded)
-                self.assertEqual(json.loads(result.redacted_diagnostics().removeprefix("stderr: ")), {
+                self.assertEqual(json.loads(sanitize_streams(result).removeprefix("stderr: ")), {
                     "message": prefix + expected, "status": "Failed",
                 })
-                included = result.redacted_diagnostics(include_identifiers=True)
+                included = sanitize_streams(result, include_identifiers=True)
                 self.assertEqual(json.loads(included.removeprefix("stderr: ")), json.loads(encoded))
 
     def test_redacts_subscription_and_group_scopes_unless_identifiers_are_enabled(self):
@@ -616,8 +621,8 @@ class CommandRunnerTests(unittest.TestCase):
             with self.subTest(scope=scope):
                 diagnostic = f'Scope "{scope}" was denied.'
                 result = CommandResult(1, "", diagnostic)
-                self.assertEqual(result.redacted_diagnostics(), 'stderr: Scope "[REDACTED]" was denied.')
-                self.assertEqual(result.redacted_diagnostics(include_identifiers=True), "stderr: " + diagnostic)
+                self.assertEqual(sanitize_streams(result), 'stderr: Scope "[REDACTED]" was denied.')
+                self.assertEqual(sanitize_streams(result, include_identifiers=True), "stderr: " + diagnostic)
 
     def test_runs_rendered_regional_overrides_and_parameter_file_with_local_processes(self):
         selected_plan = plan()

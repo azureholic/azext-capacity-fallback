@@ -13,8 +13,6 @@ from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 from typing import TYPE_CHECKING
 
-from .privacy import sanitize_command_output
-
 if TYPE_CHECKING:
     from .candidates import PlacementCandidate
     from .plan import Plan
@@ -39,23 +37,11 @@ class CommandExecutionError(RuntimeError):
 
 @dataclass(frozen=True)
 class CommandResult:
-    """Captured child-process outcome; raw streams remain separate from diagnostics."""
+    """Captured child-process outcome; streams are for classification only."""
 
     returncode: int
     stdout: str = field(repr=False)
     stderr: str = field(repr=False)
-
-    def redacted_diagnostics(self, *, include_identifiers: bool = False) -> str:
-        """Return sanitized child output without altering the captured streams."""
-        parts = []
-        for label, output in (("stderr", self.stderr), ("stdout", self.stdout)):
-            diagnostic = sanitize_command_output(
-                output,
-                include_identifiers=include_identifiers,
-            ).rstrip("\r\n")
-            if diagnostic:
-                parts.append(f"{label}: {diagnostic}")
-        return "\n".join(parts)
 
 
 def normalize_command(command: Sequence[str]) -> tuple[str, ...]:

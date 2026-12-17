@@ -282,7 +282,7 @@ Batch-file launchers are rejected because Windows can pass their arguments
 through a shell even when `shell=False`
 ([Python subprocess security considerations](https://docs.python.org/3/library/subprocess.html#security-considerations)).
 
-Register and test the wrapped argument remainder after `--` through Azure CLI's parser. Preserve argument boundaries without implicit shell evaluation. Capture subprocess output for classification and redacted diagnostics; do not stream raw child output into structured CLI stdout.
+Register and test the wrapped argument remainder after `--` through Azure CLI's parser. Preserve argument boundaries without implicit shell evaluation. Capture subprocess stdout and stderr for classification only. Report allowlisted failure metadata on stderr; never replay captured child text in CLI output or decision logs, including under `--include-identifiers`.
 
 ### 7.1 Algorithm
 
@@ -291,6 +291,7 @@ Register and test the wrapped argument remainder after `--` through Azure CLI's 
    1. Render the command; run it; capture exit code, stdout, stderr.
    2. On success → write decision log (`outcome: deployed`), exit 0.
    3. On failure → **classify** (§7.2):
+      - A negative child return code (signal termination on POSIX) → **stop**, exit `20`, without classifying captured output or making another attempt.
       - `CAPACITY` → retry same candidate `perCandidateRetries` times with backoff, then advance.
       - `ACCESS` → advance immediately (mark size/region as restricted for the rest of the run).
       - `QUOTA` → advance to next candidate with a **different VM family or region** (same family + region will fail the same way).
