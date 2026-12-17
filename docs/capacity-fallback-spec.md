@@ -379,7 +379,7 @@ unless `--include-identifiers` is also supplied; secrets are always redacted.
 
 | Integration | Deliverable | Notes |
 |---|---|---|
-| GitHub Actions | `action.yml` composite action (`uses: <org>/azcap@v1`) | Inputs: `plan`, `mode` (`preflight`/`deploy`), `command`; invoke `az capacity-fallback`; require an explicitly selected wheel/version without changing the caller's index; outputs as in §9.1; OIDC login is the caller's job |
+| GitHub Actions | `action.yml` composite action (`uses: <org>/azcap@v1`) | Inputs: required local `extension-wheel` and `plan`, `mode` (`preflight`/`deploy`), and a JSON-array `command` for deploy; invoke `az capacity-fallback`; outputs as in §9.1; OIDC login is the caller's job |
 | Azure DevOps | `templates/azdo/azcap-steps.yml` step template | Canonical nested path; no root-level forwarding alias. Same inputs/outputs and explicit extension installation/version prerequisites |
 | Azure Developer CLI | Example `preprovision` hook invoking `az capacity-fallback preflight`, then writing `azd env set AZURE_LOCATION/VM_SIZE` | Docs + sample only, not an `azd` extension |
 | Terraform | Example using `.auto.tfvars.json` writer + wrapper; optional `external` data source script for pre-flight only | Never run `apply` inside a data source |
