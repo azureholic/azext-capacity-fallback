@@ -1,130 +1,128 @@
 # capacity-fallback
 
-A planned native Python Azure CLI extension for VM placement pre-flight checks
-and deployment fallback across approved VM sizes, availability zones, and regions.
+`capacity-fallback` is a native Python Azure CLI extension for checking
+subscription access and VM quota before deployment, then running a supplied
+deployment command with bounded placement fallback. It is under active
+development: the core pre-flight and deployment workflows are implemented, but
+the extension has not been released or published in an Azure CLI extension
+index.
 
-**Quota, access, and capacity are different:**
+> **Pre-flight does not prove live capacity.** It checks SKU access, vCPU
+> quota, and zone feasibility. Only a successful deployment or an explicitly
+> authorized capacity reservation proves allocation capacity.
 
-- **Quota:** whether the subscription has enough permitted vCPUs.
-- **Access:** whether a VM size is offered to the subscription in a region or zone.
-- **Capacity:** whether Azure can actually allocate the requested VMs.
+## What is implemented
 
-**Pre-flight confirms access and quota only, not live free capacity. Capacity is
-confirmed only by deployment or a capacity reservation.**
+- `az capacity-fallback preflight` validates a YAML or JSON `azcap/v1` plan,
+  checks VM SKU availability, family and regional vCPU quota, and
+  subscription-specific zone mappings. It returns the first viable placement
+  and can write parameter files and a redacted decision log.
+- `az capacity-fallback deploy` wraps a caller-supplied command after `--`.
+  It passes arguments without shell evaluation, uses deterministic candidates,
+  enforces residency and attempt limits, classifies failures, and stops rather
+  than falling back on policy, authentication, template, or unknown errors.
+- `az capacity-fallback explain` validates a decision log offline and writes a
+  redacted Markdown report to an explicit destination.
+- `deploy --emit-request-draft` can write a local, human-reviewed draft for
+  quota-blocked or exhausted runs. It is opt-in, never files a support request,
+  and redacts identifiers by default.
+- Thin placement examples are available for
+  [Bicep](examples/bicep/README.md), [Terraform](examples/terraform/README.md),
+  and an [Azure Developer CLI preprovision hook](examples/azd/README.md).
 
-## Project status
+The package is `azext_capacity_fallback`; the command group is
+`az capacity-fallback`. Plans and decision logs use the `azcap/v1` and
+`azcap/decision/v1` formats. See the [capacity plan specification](docs/capacity-fallback-spec.md#5-input-the-capacity-plan-azcapplanyaml)
+for the complete plan shape and validation rules.
 
-Development wheel packaging, plan validation, and Azure CLI command registration
-are in place. The capacity provider, placement checks, deployment fallback, and
-integrations are **not implemented yet**, and there is no released wheel.
+## Commands
 
-Start with the [specification](docs/capacity-fallback-spec.md) for requirements,
-acceptance criteria, and open questions, then the
-[implementation plan](docs/implementation-plan/plan.md) for tasks and dependencies.
+```text
+az capacity-fallback preflight --plan <plan.yaml> --output json
 
-## Planned capabilities
+az capacity-fallback deploy --plan <plan.yaml> -- <deployment command and arguments>
 
-- Load schema-validated YAML or JSON capacity plans (`azcap/v1`) with ranked
-  regions, VM sizes, zone requirements, and residency boundaries.
-- Perform read-only access, vCPU quota, and zone-mapping checks using the caller's
-  authenticated Azure CLI context and active cloud.
-- Wrap a deployment command with deterministic, bounded fallback. The proposed
-  default order tries other sizes, then zones, then regions.
-- Write redacted, machine-readable decision logs (`azcap/decision/v1`) and
-  placement parameters, with offline Markdown explanations.
-- Provide thin adapters for Bicep, Terraform, Azure Developer CLI, GitHub Actions,
-  and Azure DevOps rather than replacing those tools.
+az capacity-fallback explain --log <decision.json> --markdown-file <report.md>
+```
 
-The extension name is `capacity-fallback`, its Python package is
-`azext_capacity_fallback`, and its command group is `az capacity-fallback`.
-The core will not require PowerShell or another Azure CLI extension.
+`preflight` and `deploy` support Azure CLI's `--output` and `--query`.
+`deploy` also supports `--params-file-mode`, `--skip-preflight`, and
+`--include-identifiers`; request-draft output requires `--emit-request-draft`.
+When pre-flight is skipped, residency is still enforced and zone mode `any`
+cannot be used because it requires zone discovery.
 
-## Intended command interface
+| Exit code | Meaning |
+| ---: | --- |
+| 0 | Command completed successfully. |
+| 2 | Invalid plan or command input. |
+| 10 | Pre-flight found no candidate passing access, quota, and zone checks. |
+| 11 | Deployment exhausted its eligible candidates. |
+| 20 | A wrapped deployment failed with a non-fallback error. |
+| 21 | A provider/API, CLI infrastructure, capacity-probe, or output I/O operation failed. |
 
-These command names and help are available from an installed development wheel;
-the underlying placement and reporting operations are still in development:
+Quota, access, and capacity are distinct. Quota failures may advance only to a
+candidate in a different VM family or region; access and capacity failures
+follow their configured candidate/retry rules. Unknown and non-capacity
+failures stop the run. See [reason codes](docs/reason-codes.md) for diagnostic
+meanings.
 
-| Command | Intended purpose |
-| --- | --- |
-| `az capacity-fallback preflight` | Evaluate a plan and return the first viable placement. |
-| `az capacity-fallback deploy` | Run a supplied deployment command with bounded fallback. |
-| `az capacity-fallback explain` | Render a decision log as Markdown at an explicit destination. |
+## Safety and current limitations
 
-The plan supplies the candidate placements; see the
-[plan format and examples](docs/capacity-fallback-spec.md#5-input-the-capacity-plan-azcapplanyaml).
-Deployment commands must accept placement parameters. Region-specific
-dependencies and overrides must be explicit, not guessed by the extension.
-Normal CLI results will support `--output` and `--query`, with diagnostics kept
-separate from structured stdout.
+- All pre-flight Azure requests use the caller's authenticated in-process
+  Azure CLI context and active cloud. Pre-flight is read-only and does not
+  change login, subscription defaults, or cloud configuration.
+- Fallback never selects a region outside `residency.allowedRegions`.
+- Subscription, tenant, workload, and resource identifiers are redacted or
+  hashed by default. `--include-identifiers` is an explicit opt-in and never
+  reveals credentials, tokens, or secrets.
+- Failed-attempt cleanup is not implemented; deployments leave resources in
+  place. Do not assume partial resources are removed.
+- On-demand Capacity Reservation (ODCR) probes are not implemented. They are
+  not part of pre-flight and must not be used as an implicit capacity check.
+- GitHub Actions and Azure DevOps adapters are not implemented. The Bicep,
+  Terraform, and AZD examples demonstrate placement handoffs; the IaC examples
+  do not provision a VM or other Azure resources.
+- The decision-log format is provisional pending review. Sandbox validation,
+  release readiness, and extension-index publication are outstanding.
 
-### Installation
+No live Azure deployment, capacity reservation, cleanup, or release publication
+is performed by ordinary tests or examples.
 
-There is no released wheel to install yet, and installation by extension name
-is not available. The [contribution guide](CONTRIBUTING.md) explains how to
-build the development scaffold. The direct installation route for a local
-wheel is:
+## Development and installation
+
+The extension declares Azure CLI core 2.94.1 or later and Python 3.11 or later.
+The CI matrix covers Python 3.11–3.14 on Linux, macOS, and Windows; Cloud Shell
+and later Azure CLI core versions are not separately certified.
+
+For development setup, focused tests, and wheel build instructions, see
+[CONTRIBUTING.md](CONTRIBUTING.md). Install a built local wheel directly:
 
 ```text
 az extension add --source <wheel-path-or-URL> --yes
 ```
 
-Private or public extension-index publication is optional and separately
-authorized. The development wheel declares Azure CLI core 2.94.1+ and Python
-3.11+. CI verifies Azure CLI 2.94.1 with Python 3.11-3.14 on Linux, macOS, and
-Windows. Cloud Shell is not separately exercised, and later Azure CLI core
-versions are not yet in the automated matrix.
+There is no released wheel or extension-index entry yet. A private or public
+index is an optional, separately authorized distribution route; this project
+does not change the caller's extension index.
 
-## Safety requirements
+## Project direction
 
-These are implementation requirements, not claims about delivered functionality:
+The implementation follows the [specification](docs/capacity-fallback-spec.md)
+and [task plan](docs/implementation-plan/plan.md): a native Azure CLI command
+layer over a pure Python planning and fallback engine, with Azure access behind
+`IAzureCapacityProvider`. The remaining work includes cleanup ownership
+policy, CI coverage for integrations, optional ODCR behavior, broader acceptance
+and sandbox tests, complete operator documentation, and release preparation.
+Open decisions are tracked in the plan and must not be silently treated as
+requirements.
 
-- Normal pre-flight is read-only, needs only Reader access, and creates nothing.
-- Fallback must never leave `residency.allowedRegions`.
-- Policy, authentication, template, and unknown failures stop deployment attempts.
-- Retries and backoff obey a global attempt budget.
-- Cleanup defaults to leaving resources in place. Deletion requires explicit
-  configuration and `--allow-cleanup`, is limited to resources created by the
-  failed attempt, and must never delete resource groups.
-- On-demand Capacity Reservation (ODCR) probes are off by default, require
-  explicit opt-in and a cost warning, and can incur charges.
-- Logs hash subscription IDs and redact other identifiers by default. Identifier
-  opt-in never permits disclosure of credentials, tokens, or secrets.
-- Quota increases and support requests are never submitted automatically.
-
-Unresolved policy choices, including quota-failure defaults, remain listed in
-the [specification's open questions](docs/capacity-fallback-spec.md#16-open-questions).
-
-## Roadmap and contributing
-
-The [implementation plan](docs/implementation-plan/plan.md) organizes work into:
-
-1. Core skeleton, plan validation, MockProvider, offline CI, and wheel packaging.
-2. Read-only pre-flight and placement/decision outputs.
-3. Deployment runner, error classification, retries, and cleanup safeguards.
-4. Thin integrations and examples.
-5. Optional ODCR probes, explanations, and escalation drafts.
-6. Hardening, sandbox validation, and release-wheel preparation.
-
-Read the [contribution guide](CONTRIBUTING.md) and
-[contributor instructions](.github/copilot-instructions.md) before making
-changes. Keep work small and aligned with the specification; resolve applicable
-decision gates before implementation. Report vulnerabilities through the
-[security policy](SECURITY.md), not public bug reports.
-
-CI runs Python `unittest`, azdev style/linter checks, guarded offline command
-tests, schema checks, and isolated wheel/CLI contract checks. The contract test
-verifies command help, wheel metadata and schema resources, and that installing
-the extension does not replace `az account`. Provider-backed pre-flight,
-deployment fallback, and integrations remain unimplemented; these checks do
-not make Azure requests or claim live capacity. Missing recordings must fail
-before network access. Live tests require explicit opt-in and a designated
-sandbox subscription.
-
-The [customization guide](.github/CUSTOMIZATIONS.md) documents the repository's Copilot
-instructions, skills, agents, and third-party provenance.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and
+[repository instructions](.github/copilot-instructions.md) before contributing.
+Report vulnerabilities through the [security policy](SECURITY.md), not public
+bug reports. The [customization guide](.github/CUSTOMIZATIONS.md) records
+repository-specific Copilot guidance and third-party provenance.
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
-Imported Awesome Copilot material retains its
-[upstream MIT notice](.github/third-party/awesome-copilot.LICENSE).
+Licensed under the [MIT License](LICENSE). Imported Awesome Copilot material
+retains its [upstream MIT notice](.github/third-party/awesome-copilot.LICENSE).
