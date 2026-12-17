@@ -1,18 +1,22 @@
-"""Offline Azure CLI parsing contract for the wrapped deployment remainder."""
+"""Offline Azure CLI contracts for bounded deployment fallback."""
 
 import json
 import sys
 import tempfile
 from pathlib import Path
 from unittest import TestCase
+from zipfile import ZipFile
 
 from test_extension import ExtensionContractHelpers
 
 
-class DeployCommandContractTests(ExtensionContractHelpers, TestCase):
-    """Verify Azure CLI preserves the command remainder without executing it."""
+SUBSCRIPTION = "11111111-1111-4111-8111-111111111111"
 
-    def test_deploy_cli_accepts_quoted_command_remainder_after_separator(self):
+
+class DeployCommandContractTests(ExtensionContractHelpers, TestCase):
+    """Verify deployment outcomes through an installed wheel and mocked APIs."""
+
+    def test_deploy_cli_command_fallback_decision_log_and_exit_codes(self):
         extension_root = Path(__file__).resolve().parents[3]
         repository_root = Path(__file__).resolve().parents[5]
 
@@ -30,50 +34,241 @@ class DeployCommandContractTests(ExtensionContractHelpers, TestCase):
                 environment,
             )
             self._install_wheel(working_directory, environment, wheel_path)
+            environment.pop("AZCAP_FAKE_MODE", None)
 
-            plan_path = temporary_root / "plan.json"
-            plan_path.write_text(
-                json.dumps({
-                    "apiVersion": "azcap/v1",
-                    "quantity": {"instances": 1},
-                    "zones": {"mode": "none"},
-                    "residency": {"allowedRegions": ["region-a"]},
-                    "regions": ["region-a"],
-                    "sizes": ["size-a"],
-                }),
-                encoding="utf-8",
-            )
-            missing_command = self._run_cli(
+            call_log = working_directory / "requests.log"
+            self._install_mock_arm_transport(
                 working_directory,
                 environment,
-                "capacity-fallback",
-                "deploy",
-                "--plan",
-                str(plan_path),
+                call_log,
             )
-            self.assertEqual(missing_command.returncode, 2)
+            with ZipFile(wheel_path) as wheel:
+                decision_schema = json.loads(
+                    wheel.read(
+                        "azext_capacity_fallback/schema/azcap.decision.schema.json"
+                    )
+                )
+            from jsonschema import FormatChecker, validate
 
-            command = (
-                sys.executable,
-                "-c",
-                "print('wrapped-command-must-not-run')",
+            def plan_payload(name, regions=("region-a",), attempts=None):
+                payload = {
+                    "apiVersion": "azcap/v1",
+                    "subscriptionId": SUBSCRIPTION,
+                    "quantity": {"instances": 1},
+                    "zones": {"mode": "none"},
+                    "residency": {"allowedRegions": list(regions)},
+                    "regions": list(regions),
+                    "sizes": ["Standard_D2s_v5"],
+                    "outputs": {
+                        "decisionLog": str(working_directory / f"{name}.json")
+                    },
+                }
+                if attempts is not None:
+                    payload["attempts"] = attempts
+                return payload
+
+            def invoke(
+                name,
+                payload,
+                command,
+                *,
+                options=(),
+                output="json",
+                env=environment,
+            ):
+                plan_path = working_directory / f"{name}-plan.json"
+                plan_path.write_text(json.dumps(payload), encoding="utf-8")
+                return self._run_cli(
+                    working_directory,
+                    env,
+                    "capacity-fallback",
+                    "deploy",
+                    "--plan",
+                    str(plan_path),
+                    "--output",
+                    output,
+                    *options,
+                    "--",
+                    *command,
+                )
+
+            def read_decision(name, expected_outcome):
+                decision = json.loads(
+                    (working_directory / f"{name}.json").read_text(encoding="utf-8")
+                )
+                validate(
+                    decision,
+                    decision_schema,
+                    format_checker=FormatChecker(),
+                )
+                self.assertEqual(decision["outcome"], expected_outcome)
+                return decision
+
+            argument_values = [
+                "region-a",
+                "Standard_D2s_v5",
+                "",
                 "argument with spaces",
                 "--output",
                 "json",
                 "&&",
+            ]
+            command_check = (
+                "import sys; expected = "
+                f"{argument_values!r}; raise SystemExit(sys.argv[1:] != expected)"
             )
-            result = self._run_cli(
-                working_directory,
-                environment,
-                "capacity-fallback",
-                "deploy",
-                "--plan",
-                str(plan_path),
-                "--params-file-mode",
-                "--",
-                *command,
+            skipped = invoke(
+                "skip-preflight",
+                plan_payload("skip-preflight"),
+                [
+                    sys.executable,
+                    "-c",
+                    command_check,
+                    "{{location}}",
+                    "{{vmSize}}",
+                    "{{zones}}",
+                    "argument with spaces",
+                    "--output",
+                    "json",
+                    "&&",
+                ],
+                options=("--skip-preflight",),
+            )
+            self.assertEqual(skipped.returncode, 0, skipped.stdout + skipped.stderr)
+            self.assertEqual(
+                json.loads(skipped.stdout),
+                {
+                    "location": "region-a",
+                    "vmSize": "Standard_D2s_v5",
+                    "zones": [],
+                    "outcome": "deployed",
+                },
+            )
+            self.assertNotIn("argument with spaces", skipped.stdout)
+            read_decision("skip-preflight", "deployed")
+
+            queried = invoke(
+                "skip-preflight-query",
+                plan_payload("skip-preflight-query"),
+                [
+                    sys.executable,
+                    "-c",
+                    command_check,
+                    "{{location}}",
+                    "{{vmSize}}",
+                    "{{zones}}",
+                    "argument with spaces",
+                    "--output",
+                    "json",
+                    "&&",
+                ],
+                options=("--skip-preflight", "--query", "location"),
+                output="tsv",
+            )
+            self.assertEqual(queried.returncode, 0, queried.stdout + queried.stderr)
+            self.assertEqual(queried.stdout.strip(), "region-a")
+            read_decision("skip-preflight-query", "deployed")
+
+            fallback_plan = plan_payload(
+                "fallback",
+                regions=("region-a", "region-b"),
+                attempts={
+                    "maxTotal": 2,
+                    "perCandidateRetries": 0,
+                    "backoffSeconds": 0,
+                },
+            )
+            fallback_code = (
+                "import sys; region = sys.argv[1]; "
+                "sys.stderr.write('ERROR: (AllocationFailed) capacity unavailable\\n') "
+                "if region == 'region-a' else None; "
+                "raise SystemExit(1 if region == 'region-a' else 0)"
+            )
+            fallback = invoke(
+                "fallback",
+                fallback_plan,
+                [sys.executable, "-c", fallback_code, "{{location}}"],
+            )
+            fallback_details = fallback.stdout + fallback.stderr
+            fallback_decision_path = working_directory / "fallback.json"
+            if fallback_decision_path.is_file():
+                fallback_details += fallback_decision_path.read_text(encoding="utf-8")
+            self.assertEqual(fallback.returncode, 0, fallback_details)
+            self.assertEqual(
+                json.loads(fallback.stdout),
+                {
+                    "location": "region-b",
+                    "vmSize": "Standard_D2s_v5",
+                    "zones": [],
+                    "outcome": "deployed",
+                },
+            )
+            deployment_attempts = [
+                item
+                for item in read_decision("fallback", "deployed")["attempts"]
+                if item["phase"] == "deploy"
+            ]
+            self.assertEqual(
+                [(item["region"], item["result"]) for item in deployment_attempts],
+                [("region-a", "failed"), ("region-b", "succeeded")],
             )
 
-        self.assertEqual(result.returncode, 21, result.stdout + result.stderr)
-        self.assertNotIn("wrapped-command-must-not-run", result.stdout + result.stderr)
-        self.assertEqual(result.stdout, "")
+            blocked_environment = dict(environment)
+            blocked_environment["AZCAP_FAKE_MODE"] = "blocked"
+            blocked = invoke(
+                "blocked",
+                plan_payload("blocked"),
+                [sys.executable, "-c", "print('SHOULD_NOT_RUN')"],
+                env=blocked_environment,
+            )
+            self.assertEqual(blocked.returncode, 10, blocked.stdout + blocked.stderr)
+            self.assertEqual(blocked.stdout, "")
+            self.assertNotIn("SHOULD_NOT_RUN", blocked.stderr)
+            read_decision("blocked", "blocked")
+
+            exhausted = invoke(
+                "exhausted",
+                plan_payload(
+                    "exhausted",
+                    attempts={
+                        "maxTotal": 2,
+                        "perCandidateRetries": 1,
+                        "backoffSeconds": 0,
+                    },
+                ),
+                [
+                    sys.executable,
+                    "-c",
+                    "import sys; sys.stderr.write("
+                    "'ERROR: (AllocationFailed) capacity unavailable\\n'); "
+                    "raise SystemExit(1)",
+                ],
+            )
+            self.assertEqual(exhausted.returncode, 11, exhausted.stdout + exhausted.stderr)
+            self.assertEqual(exhausted.stdout, "")
+            exhausted_attempts = [
+                item
+                for item in read_decision("exhausted", "exhausted")["attempts"]
+                if item["phase"] == "deploy"
+            ]
+            self.assertEqual(len(exhausted_attempts), 2)
+
+            stop_log = working_directory / "stop-attempts.log"
+            stop_code = (
+                "import pathlib,sys; "
+                "pathlib.Path(sys.argv[2]).open('a').write(sys.argv[1]+'\\n'); "
+                "sys.stderr.write('ERROR: (RequestDisallowedByPolicy) policy denied\\n'); "
+                "raise SystemExit(1)"
+            )
+            stopped = invoke(
+                "stopped",
+                plan_payload("stopped", regions=("region-a", "region-b")),
+                [sys.executable, "-c", stop_code, "{{location}}", str(stop_log)],
+            )
+            self.assertEqual(stopped.returncode, 20, stopped.stdout + stopped.stderr)
+            self.assertEqual(stopped.stdout, "")
+            self.assertEqual(
+                stop_log.read_text(encoding="utf-8").splitlines(),
+                ["region-a"],
+            )
+            read_decision("stopped", "failed")

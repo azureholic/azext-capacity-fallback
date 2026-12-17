@@ -218,7 +218,7 @@ specified exit code, bounded retries, redacted output, and safe ownership handli
 **Requirements:** REQ-007, REQ-012, REQ-013.
 
 - [x] T019 [US2] [Plan:3.3] Implement `src/capacity-fallback/azext_capacity_fallback/engine/runner.py` and wire `src/capacity-fallback/azext_capacity_fallback/custom.py`; use pre-flight's viable order unless explicitly skipped, enforce residency even then, count retries against maxTotal, honor backoff, suppress access restrictions, and apply D01's quota family/region rule. Preserve deployed 0, exhausted 11, and STOP/unknown 20 at the CLI process boundary without exiting from pure engine functions. Depends: T014, T016, T018. Verified with focused runner and CLI-boundary unittests.
-- [ ] T020 [US2] [Plan:3.3] Add `tests/unit/test_fallback_runner.py` and `src/capacity-fallback/azext_capacity_fallback/tests/latest/test_deploy.py`; mock time/process/provider operations and assert exact attempts/backoff, global budgets, ACCESS/quota transitions after D01, no attempt after STOP, skip-preflight residency, exhaustion, replay order, and real CLI exits 0/10/11/20. Depends: T019.
+- [x] T020 [US2] [Plan:3.3] Add `tests/unit/test_fallback_runner.py` and `src/capacity-fallback/azext_capacity_fallback/tests/latest/test_deploy.py`; mock time/process/provider operations and assert exact attempts/backoff, global budgets, ACCESS/quota transitions after D01, no attempt after STOP, skip-preflight residency, exhaustion, replay order, and real CLI exits 0/10/11/20. Depends: T019. Verified with the focused runner tests and installed-wheel CLI contracts.
 
 #### 3.4 Partial-failure evidence and cleanup
 

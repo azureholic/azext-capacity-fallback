@@ -268,7 +268,10 @@ class ExtensionContractHelpers:
         )
         shim = working_directory / "sitecustomize.py"
         shim.write_text(source, encoding="utf-8")
-        environment["PYTHONPATH"] = str(working_directory)
+        pythonpath = environment.get("PYTHONPATH")
+        environment["PYTHONPATH"] = os.pathsep.join(
+            path for path in (str(working_directory), pythonpath) if path
+        )
         environment["AZCAP_CALL_LOG"] = str(call_log)
         return shim
 
