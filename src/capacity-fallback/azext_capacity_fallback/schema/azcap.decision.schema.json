@@ -40,7 +40,30 @@
               "minItems": 1,
               "uniqueItems": true
             }
-          }
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "mode": {"const": "none"},
+                "count": false,
+                "logical": false
+              }
+            },
+            {
+              "properties": {
+                "mode": {"const": "any"},
+                "logical": false
+              },
+              "required": ["count"]
+            },
+            {
+              "properties": {
+                "mode": {"const": "explicit"},
+                "count": false
+              },
+              "required": ["logical"]
+            }
+          ]
         }
       }
     },

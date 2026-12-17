@@ -60,6 +60,8 @@ def render_parameter_file(
         for name, value in values.items():
             if isinstance(value, str):
                 rendered = _bicep_string(value)
+            elif not value:
+                rendered = "[]"
             else:
                 rendered = "[\n" + "".join(f"  {zone}\n" for zone in value) + "]"
             lines.append(f"param {name} = {rendered}")

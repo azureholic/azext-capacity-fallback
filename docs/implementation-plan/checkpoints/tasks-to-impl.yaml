@@ -4,10 +4,10 @@ metadata:
   last_updated: "2026-12-17"
 summary:
   total_tasks: 41
-  completed_tasks: 16
+  completed_tasks: 17
   in_progress_tasks: 0
-  pending_tasks: 25
-  completion_percentage: 39.0
+  pending_tasks: 24
+  completion_percentage: 41.5
 tasks:
   - task_id: T000
     description: "Build and verify the development wheel scaffold"
@@ -322,6 +322,27 @@ tasks:
         skipped: 1
         failures: []
       notes: "Pylint/pycodestyle passed. Manually rendered and schema-validated a redacted and identifier-opt-in decision log plus ARM JSON, .bicepparam and .auto.tfvars.json files. D03 remains provisional."
+    upstream_trace:
+      plan_item: "2.4"
+      requirements: ["REQ-006", "REQ-009", "REQ-010", "REQ-015", "REQ-026"]
+  - task_id: T014
+    description: "Verify output formats and pre-flight CLI acceptance contracts"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "tests/unit/test_output_writers.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/tests/latest/test_extension.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/tests/latest/test_preflight_cli.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/parameters.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/schema/azcap.decision.schema.json"
+    verification:
+      test_results:
+        command: "python tests/run_checks.py --skip-azdev"
+        passed: 69
+        failed: 0
+        skipped: 1
+        failures: []
+      notes: "The check also validated schemas, built/installed the wheel, and verified packaged resources. The isolated CLI test exercised a mocked three-region/two-size run with exactly seven HTTP requests, JSON/TSV query output, exits 0/10, and redacted/opt-in logs. The latest test uses a unique module name to avoid collision with the unit preflight module during combined unittest discovery. azdev style/linter was not run because this environment lacks an azdev workspace configuration."
     upstream_trace:
       plan_item: "2.4"
       requirements: ["REQ-006", "REQ-009", "REQ-010", "REQ-015", "REQ-026"]
