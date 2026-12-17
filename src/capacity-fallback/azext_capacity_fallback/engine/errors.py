@@ -14,8 +14,9 @@ _STOP = "STOP"
 _JSON = json.JSONDecoder()
 _JSON_START = re.compile(
     r"(?im)^[ \t]*(?:ERROR:[ \t]*)?(?=[\[{])"
-    r"|\b(?:response(?: body)?|statusMessage)\s*[:=]\s*(?=[\[{])",
+    r"|\b(?P<response>response(?: body)?|statusMessage)\s*[:=]\s*(?=[\[{])",
 )
+_JSON_ERROR_DOCUMENT = re.compile(r"""\{|\[\s*(?:[\[{"]|\Z)""")
 _ANSI_COLOR = re.compile(r"\x1b\[[\d;]*m")
 _TERRAFORM_BOX = re.compile(r"(?m)^\u2577[ \t]*\r?\n(.*?)^\u2575[ \t]*\r?$", re.DOTALL)
 _TERRAFORM_GUTTER = re.compile(r"(?m)^\u2502 ?")
@@ -175,6 +176,8 @@ def _unboxed_errors(output: str, rules: _Rules, *, terraform: bool = False) -> I
         try:
             payload, next_end = _JSON.raw_decode(output, start)
         except (json.JSONDecodeError, RecursionError):
+            if match["response"] or _JSON_ERROR_DOCUMENT.match(output, start):
+                yield DeploymentFailure(_STOP)
             continue
         evidence = list(_structured_errors(payload, rules))
         yield from _text_errors(

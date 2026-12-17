@@ -51,7 +51,8 @@ _FIELD_OR_JSON = re.compile(
 )
 # Unquoted authorization headers can contain a scheme and multiple credential tokens.
 _HEADER_VALUE = re.compile(r"[^ \t\r\n][^\r\n]*")
-_FIELD_VALUE = re.compile(r"(?:Bearer[ \t]+)?[^\s,;]+", re.IGNORECASE)
+_IDENTIFIER_VALUE = re.compile(r"(?:Bearer[ \t]+)?[^\s,;]+", re.IGNORECASE)
+_CONNECTION_VALUE = re.compile(r"[^\r\n]*?(?=;[ \t]*[A-Za-z][\w .-]*=)")
 _JSON = json.JSONDecoder()
 _SAS_QUERY_SIGNATURE = re.compile(r"""(?i)([?&](?:amp;)?sig=)[^&#\s"'<>]+""")
 _RESOURCE_NAME_IN_PROSE = re.compile(
@@ -73,7 +74,19 @@ def subscription_hash(subscription_id: str) -> str:
     return digest[:16]
 
 
-def _secret_end(text: str, offset: int, *, header: bool, option: bool) -> int:
+def _unquoted_value_end(text: str, offset: int, marker: re.Match[str]) -> int:
+    if marker[0].startswith("-") or _YAML_BLOCK.match(text, offset):
+        # Rendered switches and YAML excerpts may omit value boundaries.
+        return len(text)
+    if marker["header"] or marker["identifier"]:
+        matcher = _HEADER_VALUE if marker["header"] else _IDENTIFIER_VALUE
+        match = matcher.match(text, offset)
+        return match.end() if match else offset
+    boundary = _CONNECTION_VALUE.match(text, offset) if marker[0].rstrip().endswith("=") else None
+    return boundary.end() if boundary else len(text)
+
+
+def _secret_end(text: str, offset: int, marker: re.Match[str]) -> int:
     if text.startswith(_REDACTED, offset):
         return offset + len(_REDACTED)
     if text[offset:offset + 1] in ("[", "{"):
@@ -86,12 +99,7 @@ def _secret_end(text: str, offset: int, *, header: bool, option: bool) -> int:
     if quote_start:
         quoted = _QUOTED_SECRET.match(text, quote_start.end())
         return quoted.end() if quoted else len(text)
-    if option or _YAML_BLOCK.match(text, offset):
-        # Rendered switches can lose argument boundaries, and YAML excerpts may omit block boundaries.
-        return len(text)
-    matcher = _HEADER_VALUE if header else _FIELD_VALUE
-    match = matcher.match(text, offset)
-    return match.end() if match else offset
+    return _unquoted_value_end(text, offset, marker)
 
 
 def _redact_fields(text: str, *, include_identifiers: bool, command_diagnostics: bool) -> str:
@@ -114,9 +122,7 @@ def _redact_fields(text: str, *, include_identifiers: bool, command_diagnostics:
             if marker["identifier"] and (include_identifiers or not command_diagnostics):
                 continue
             value_start = marker.end()
-            end = _secret_end(
-                text, value_start, header=bool(marker["header"]), option=marker[0].startswith("-"),
-            )
+            end = _secret_end(text, value_start, marker)
             if end == value_start:
                 continue
             parts.extend((text[cursor:value_start], _REDACTED))
@@ -167,7 +173,7 @@ def _sanitize_value(
     if _SECRET_KEY.fullmatch(normalized_key) or redact_identifier:
         return _REDACTED
     if isinstance(value, Mapping):
-        sensitive = value.get("sensitive") is True
+        sensitive = value.get("sensitive") is True or isinstance(value.get("keyName"), str)
         return {
             str(child_key): _REDACTED if sensitive and child_key == "value" else _sanitize_value(
                 child_value,

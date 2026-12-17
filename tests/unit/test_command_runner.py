@@ -251,6 +251,30 @@ class CommandRunnerTests(unittest.TestCase):
                 self.assertIn("secondary_key=[REDACTED]", diagnostics)
                 self.assertIn('"keys": "[REDACTED]"', diagnostics)
 
+    def test_redacts_multiword_unquoted_secret_scalars_in_both_identifier_modes(self):
+        for diagnostic, expected in (
+            ("password: first SYNTHETIC_SECRET_TAIL", "password: [REDACTED]"),
+            ("password: first;SYNTHETIC_SECRET_TAIL", "password: [REDACTED]"),
+            ("Password=first SYNTHETIC_SECRET_TAIL;Encrypt=True", "Password=[REDACTED];Encrypt=True"),
+        ):
+            for include_identifiers in (False, True):
+                with self.subTest(diagnostic=diagnostic, include_identifiers=include_identifiers):
+                    result = CommandResult(1, "", diagnostic)
+                    self.assertEqual(
+                        result.redacted_diagnostics(include_identifiers=include_identifiers),
+                        "stderr: " + expected,
+                    )
+
+    def test_redacts_storage_key_records_without_a_key_collection_field(self):
+        record = {"keyName": "key1", "permissions": "Full", "value": "SYNTHETIC_STORAGE_KEY"}
+        safe = {**record, "value": "[REDACTED]"}
+        for payload, expected in ((record, safe), ([record], [safe])):
+            for include_identifiers in (False, True):
+                with self.subTest(payload=payload, include_identifiers=include_identifiers):
+                    result = CommandResult(1, "", json.dumps(payload))
+                    diagnostic = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                    self.assertEqual(json.loads(diagnostic.removeprefix("stderr: ")), expected)
+
     def test_redacts_space_separated_secret_switches_in_both_identifier_modes(self):
         prefix = "ERROR: unrecognized arguments: "
         for arguments, expected in (

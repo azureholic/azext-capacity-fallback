@@ -4,7 +4,8 @@ The classifier reads captured Azure CLI and Terraform (azurerm and AzAPI)
 diagnostics. It checks structured ARM errors and nested details before relying
 on explicit error-code syntax in text. A deployment wrapper is not itself a
 retry reason. If its underlying error cannot be identified, fallback stops
-even if a separate diagnostic reports a retryable failure.
+even if a separate diagnostic reports a retryable failure. Recognized but
+undecodable JSON error documents also stop fallback.
 
 For AzureRM diagnostics, an operation prefix such as `creating ...:` or
 `waiting for creation ...:` can precede `Code=...` or an explicit HTTP error

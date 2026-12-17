@@ -69,7 +69,7 @@ steps:
           raise FileNotFoundError("No shell-free Azure CLI launcher was found.")
 
 
-      def run_az(arguments, description, forward_stderr=False):
+      def run_az(arguments, description):
           try:
               result = subprocess.run(
                   [*az_command(), *arguments],
@@ -83,8 +83,7 @@ steps:
           except OSError:
               fail(f"could not start Azure CLI for {description}.", 127)
           if result.returncode:
-              if forward_stderr and result.stderr:
-                  sys.stderr.write(result.stderr)
+              # Do not replay child text through the agent's logging-command parser.
               fail(f"{description} failed with exit code {result.returncode}.", result.returncode)
           return result
 
@@ -111,7 +110,7 @@ steps:
       if mode == "deploy":
           arguments.extend(["--", *command])
 
-      result = run_az(arguments, f"capacity-fallback {mode}", forward_stderr=True)
+      result = run_az(arguments, f"capacity-fallback {mode}")
       try:
           output = json.loads(result.stdout)
       except json.JSONDecodeError:

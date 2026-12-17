@@ -340,8 +340,8 @@ class IntegrationAdapterTests(unittest.TestCase):
             env = {
                 "AZCAP_EXTENSION_WHEEL": str(wheel),
                 "AZCAP_PLAN": "plan.yaml",
-                "AZCAP_MODE": "preflight",
-                "AZCAP_COMMAND": "[]",
+                "AZCAP_MODE": "deploy",
+                "AZCAP_COMMAND": json.dumps(["deployment-tool"]),
             }
             with patch.dict(os.environ, env, clear=False), patch(
                 "subprocess.run",
@@ -354,8 +354,8 @@ class IntegrationAdapterTests(unittest.TestCase):
                     )
 
         self.assertEqual(raised.exception.code, 20)
-        self.assertIn("synthetic diagnostic", stderr.getvalue())
-        self.assertIn("exit code 20", stderr.getvalue())
+        self.assertNotIn("synthetic diagnostic", stderr.getvalue())
+        self.assertIn("capacity-fallback deploy failed with exit code 20", stderr.getvalue())
         self.assertNotIn("task.setvariable", stdout.getvalue())
         self.assertNotIn("completed successfully", stdout.getvalue())
 

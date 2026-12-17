@@ -157,6 +157,24 @@ class ErrorClassifierTests(unittest.TestCase):
                 with self.subTest(output=output):
                     self.assertEqual(classify_failure(stderr=output), DeploymentFailure("STOP"))
 
+    def test_malformed_error_documents_stop_even_with_valid_retryable_json(self):
+        capacity = '{"error":{"code":"AllocationFailed"}}'
+        for malformed in (
+            '{"error":{"code":"AuthorizationFailed"',
+            '[{"code":"AuthorizationFailed"',
+            'response body: {"error":',
+        ):
+            for streams in (
+                {"stdout": capacity, "stderr": malformed},
+                {"stderr": f"{malformed}\n{capacity}"},
+            ):
+                with self.subTest(streams=streams):
+                    self.assertEqual(classify_failure(**streams), DeploymentFailure("STOP"))
+        self.assertEqual(
+            classify_failure(stdout=capacity, stderr="[INFO] Checking placement."),
+            DeploymentFailure("CAPACITY", "AllocationFailed"),
+        )
+
     def test_uncoded_explicit_payload_stops_fallback_in_any_document_order(self):
         capacity = '{"error":{"code":"AllocationFailed"}}'
         for field in ("error", "innererror", "innerError", "statusMessage"):

@@ -32,7 +32,8 @@ index.
 - The [Azure DevOps step template](templates/azdo/azcap-steps.yml) accepts the
   same local wheel, plan, mode, and command inputs; its named step exposes
   `location`, `vmSize`, `zones` (JSON), and `outcome` output variables such
-  as `$(capacityFallback.location)` and `$(capacityFallback.outcome)`.
+  as `$(capacityFallback.location)` and `$(capacityFallback.outcome)`. Failed
+  steps report the exit status without forwarding raw CLI diagnostics.
 - Thin placement examples are available for
   [Bicep](examples/bicep/README.md), [Terraform](examples/terraform/README.md),
   and an [Azure Developer CLI preprovision hook](examples/azd/README.md).
