@@ -160,8 +160,42 @@ class CommandRunnerTests(unittest.TestCase):
                     "Proxy-Authorization: [REDACTED]\n"
                     "Authorization: [REDACTED]\n"
                     'WWW-Authenticate: Basic realm="example"\n'
-                    'stdout: {"Authorization": [REDACTED], "status": 401}',
+                    'stdout: {"Authorization": "[REDACTED]", "status": 401}',
                 )
+
+    def test_redacts_entire_secret_objects_and_arrays_in_diagnostic_json(self):
+        result = CommandResult(
+            1, "",
+            'ERROR: {"details": {"adminPassword": {"value": "SYNTHETIC_DISCARDED"}}, '
+            '"details": {"adminPassword": {"value": "SYNTHETIC_PASSWORD"}, '
+            '"credentials": [{"value": "SYNTHETIC_CREDENTIAL"}]}, "status": 400}',
+        )
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                diagnostics = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                self.assertEqual(
+                    json.loads(diagnostics.removeprefix("stderr: ERROR: ")),
+                    {
+                        "details": {"adminPassword": "[REDACTED]", "credentials": "[REDACTED]"},
+                        "status": 400,
+                    },
+                )
+
+    def test_redacts_secrets_in_json_encoded_diagnostic_strings(self):
+        embedded = json.dumps({"credential": {"value": "SYNTHETIC_EMBEDDED"}, "status": "Failed"})
+        result = CommandResult(1, "", json.dumps({"message": "response: " + embedded}))
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                diagnostics = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                message = json.loads(diagnostics.removeprefix("stderr: "))["message"]
+                self.assertEqual(
+                    json.loads(message.removeprefix("response: ")),
+                    {"credential": "[REDACTED]", "status": "Failed"},
+                )
+
+    def test_redacts_partial_secret_when_its_json_boundary_is_missing(self):
+        result = CommandResult(1, "", 'ERROR: adminPassword={"value": "SYNTHETIC_TRUNCATED"')
+        self.assertEqual(result.redacted_diagnostics(), "stderr: ERROR: adminPassword=[REDACTED]")
 
     def test_redacts_resource_names_in_prose_unless_identifiers_are_enabled(self):
         result = CommandResult(

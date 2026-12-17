@@ -1,6 +1,7 @@
 """Privacy helpers for decision logs and captured diagnostic text."""
 
 import hashlib
+import json
 import re
 from collections.abc import Mapping
 
@@ -29,14 +30,14 @@ _IDENTIFIER_KEYS = {
 }
 _BEARER_TOKEN = re.compile(r"""(?i)\bBearer\s+[^\s"',;]+""")
 _QUOTED_VALUE = r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
-# Unquoted authorization headers can contain a scheme and multiple credential tokens.
-_SECRET_FIELD = re.compile(
-    rf"""(?i)(?<![\w-])(?:"""
-    rf"""(?P<header>["']?{_AUTHORIZATION_NAME}["']?[ \t]*[:=][ \t]*)"""
-    rf"""(?:\s*{_QUOTED_VALUE}|[^ \t\r\n][^\r\n]*)|"""
-    rf"""(?P<field>["']?(?:{_SECRET_FIELD_NAME})["']?\s*[:=]\s*)"""
-    rf"""(?:{_QUOTED_VALUE}|(?:Bearer[ \t]+)?[^\s,;]+))"""
+_FIELD_OR_JSON = re.compile(
+    rf"""(?i)(?<![\w-])(?:["']?(?P<header>{_AUTHORIZATION_NAME})["']?[ \t]*[:=][ \t]*|"""
+    rf"""["']?(?:{_SECRET_FIELD_NAME})["']?\s*[:=]\s*)|(?P<json>[{{\["])"""
 )
+# Unquoted authorization headers can contain a scheme and multiple credential tokens.
+_HEADER_VALUE = re.compile(rf"""(?:\s*{_QUOTED_VALUE}|[^ \t\r\n][^\r\n]*)""")
+_FIELD_VALUE = re.compile(rf"""(?:{_QUOTED_VALUE}|(?:Bearer[ \t]+)?[^\s,;]+)""", re.IGNORECASE)
+_JSON = json.JSONDecoder()
 _SAS_QUERY_SIGNATURE = re.compile(r"""(?i)([?&](?:amp;)?sig=)[^&#\s"'<>]+""")
 _RESOURCE_NAME_IN_PROSE = re.compile(
     r"(?i)(\b(?:resource(?:\s+group)?|virtual machine|storage account|deployment)"
@@ -63,16 +64,62 @@ def subscription_hash(subscription_id: str) -> str:
     return digest[:16]
 
 
-def sanitize_text(value: str) -> str:
-    """Redact credential-shaped text without changing ordinary diagnostic text."""
-    value = _SECRET_FIELD.sub(lambda match: (match["header"] or match["field"]) + _REDACTED, value)
+def _secret_end(text: str, offset: int, *, header: bool) -> int:
+    if text.startswith(_REDACTED, offset):
+        return offset + len(_REDACTED)
+    if text[offset:offset + 1] in ("[", "{"):
+        try:
+            return _JSON.raw_decode(text, offset)[1]
+        except json.JSONDecodeError:
+            # A malformed structured secret has no reliable closing boundary.
+            return len(text)
+    matcher = _HEADER_VALUE if header else _FIELD_VALUE
+    match = matcher.match(text, offset)
+    return match.end() if match else offset
+
+
+def _redact_fields(text: str, *, include_identifiers: bool) -> str:
+    parts = []
+    cursor = 0
+    for marker in _FIELD_OR_JSON.finditer(text):
+        if marker.start() < cursor:
+            continue
+        if marker["json"]:
+            try:
+                parsed, end = _JSON.raw_decode(text, marker.start())
+            except json.JSONDecodeError:
+                continue
+            safe = sanitize_value(parsed, include_identifiers=include_identifiers)
+            parts.extend((text[cursor:marker.start()], json.dumps(safe)))
+        else:
+            value_start = marker.end()
+            end = _secret_end(text, value_start, header=bool(marker["header"]))
+            if end == value_start:
+                continue
+            parts.extend((text[cursor:value_start], _REDACTED))
+        cursor = end
+    parts.append(text[cursor:])
+    return "".join(parts)
+
+
+def _sanitize_text(value: str, *, include_identifiers: bool) -> str:
+    try:
+        value = _redact_fields(value, include_identifiers=include_identifiers)
+    except (RecursionError, ValueError):
+        # If decoding exceeds Python's nesting or integer limits, do not log the input.
+        return _REDACTED
     value = _SAS_QUERY_SIGNATURE.sub(lambda match: match.group(1) + _REDACTED, value)
     return _BEARER_TOKEN.sub("Bearer " + _REDACTED, value)
 
 
+def sanitize_text(value: str) -> str:
+    """Redact credential-shaped text without removing identifiers."""
+    return _sanitize_text(value, include_identifiers=True)
+
+
 def sanitize_command_output(value: str, *, include_identifiers: bool = False) -> str:
     """Redact secrets always and child-process identifiers unless explicitly opted in."""
-    value = sanitize_text(value)
+    value = _sanitize_text(value, include_identifiers=include_identifiers)
     if include_identifiers:
         return value
     value = _ARM_RESOURCE_ID.sub(_REDACTED, value)
@@ -106,5 +153,5 @@ def sanitize_value(value: object, *, include_identifiers: bool = False, key: str
             for item in value
         ]
     if isinstance(value, str):
-        return sanitize_text(value)
+        return _sanitize_text(value, include_identifiers=include_identifiers)
     return value
