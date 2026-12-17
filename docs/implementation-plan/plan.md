@@ -203,8 +203,8 @@ specified exit code, bounded retries, redacted output, and safe ownership handli
 
 **Requirements:** REQ-011.
 
-- [ ] T015 [US2] [Plan:3.1] Verify source section 7.2 against current public Learn pages and implement `src/capacity-fallback/azext_capacity_fallback/data/error-classes.json` plus `src/capacity-fallback/azext_capacity_fallback/engine/errors.py`; parse nested ARM details and Terraform azurerm/azapi JSON/text with regex fallback, conditional quota `OperationNotAllowed`, and conservative STOP/unknown handling. Cite Learn URLs in data/documentation and load the table as a package resource. Depends: T001.
-- [ ] T016 [US2] [Plan:3.1] Add sanitized fixtures, `tests/unit/test_error_classifier.py`, and entries in `docs/reason-codes.md`; cover every row/code, nested CLI/SDK and Terraform failures, quota/non-quota OperationNotAllowed, and policy/auth/template/unknown cases. Depends: T015.
+- [x] T015 [US2] [Plan:3.1] Verify source section 7.2 against current public Learn pages and implement `src/capacity-fallback/azext_capacity_fallback/data/error-classes.json` plus `src/capacity-fallback/azext_capacity_fallback/engine/errors.py`; parse nested ARM details and Terraform azurerm/azapi JSON/text with regex fallback, conditional quota `OperationNotAllowed`, and conservative STOP/unknown handling. Cite Learn URLs in data/documentation and load the table as a package resource. Depends: T001.
+- [x] T016 [US2] [Plan:3.1] Add sanitized fixtures, `tests/unit/test_error_classifier.py`, and entries in `docs/reason-codes.md`; cover every row/code, nested CLI/SDK and Terraform failures, quota/non-quota OperationNotAllowed, and policy/auth/template/unknown cases. Depends: T015.
 
 #### 3.2 Placement rendering and command execution
 

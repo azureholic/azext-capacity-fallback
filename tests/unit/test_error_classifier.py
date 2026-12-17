@@ -1,0 +1,106 @@
+"""Offline tests for deployment error classification."""
+
+import json
+import unittest
+from pathlib import Path
+
+from azext_capacity_fallback.engine.errors import DeploymentFailure, classify_failure
+
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+
+
+class ErrorClassifierTests(unittest.TestCase):
+    def test_documented_codes(self):
+        cases = {
+            "AllocationFailed": "CAPACITY",
+            "ZonalAllocationFailed": "CAPACITY",
+            "OverconstrainedAllocationRequest": "CAPACITY",
+            "OverconstrainedZonalAllocationRequest": "CAPACITY",
+            "SkuNotAvailable": "ACCESS",
+            "QuotaExceeded": "QUOTA",
+            "RequestDisallowedByPolicy": "STOP",
+            "InvalidTemplate": "STOP",
+            "AuthorizationFailed": "STOP",
+        }
+        for code, category in cases.items():
+            with self.subTest(code=code):
+                result = classify_failure(stderr=json.dumps({"error": {"code": code}}))
+                self.assertEqual(result, DeploymentFailure(category, code))
+
+    def test_nested_cli_and_terraform_errors(self):
+        cases = {
+            "arm_deployment_error.json": DeploymentFailure("CAPACITY", "ZonalAllocationFailed"),
+            "terraform_deployment_error.json": DeploymentFailure("ACCESS", "SkuNotAvailable"),
+        }
+        for name, expected in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(classify_failure(stdout=(FIXTURES / name).read_text(encoding="utf-8")), expected)
+
+    def test_text_formats_recognize_explicit_codes(self):
+        cases = (
+            ("ERROR: (DeploymentFailed) Deployment failed.\nException Details:\n"
+             "\t(ZonalAllocationFailed) Placement failed.", "ZonalAllocationFailed"),
+            ('unexpected status 409 (409 Conflict) with error: AllocationFailed: Placement failed.',
+             "AllocationFailed"),
+            ('│ Code="SkuNotAvailable" Message="VM size is unavailable."', "SkuNotAvailable"),
+            ('Status: "QuotaExceeded"', "QuotaExceeded"),
+        )
+        for text, code in cases:
+            with self.subTest(text=text):
+                self.assertEqual(classify_failure(stderr=text).error_code, code)
+
+    def test_azapi_boxed_response_and_independent_local_error(self):
+        capacity = (
+            "\x1b[31m\u2577\x1b[0m\n\u2502 Error: creating Resource\n"
+            "\u2502 RESPONSE 409: 409 Conflict\n\u2502 {\n"
+            '\u2502   "error": {"code": "ZonalAllocationFailed"}\n\u2502 }\n\u2575'
+        )
+        self.assertEqual(classify_failure(stderr=capacity), DeploymentFailure("CAPACITY", "ZonalAllocationFailed"))
+        invalid = "\u2577\n\u2502 Error: Invalid function argument\n\u2575"
+        self.assertEqual(classify_failure(stderr=f"{capacity}\n{invalid}"), DeploymentFailure("STOP"))
+
+    def test_operation_not_allowed_requires_quota_evidence_on_that_error(self):
+        for message in ("Operation results in exceeding quota limits of Core.",
+                        "Requested VM count exceeds the regional vCPU limit.",
+                        "Cores limit reached."):
+            with self.subTest(message=message):
+                expected = DeploymentFailure("QUOTA", "OperationNotAllowed")
+                self.assertEqual(classify_failure(stderr=f'Code="OperationNotAllowed" Message="{message}"'), expected)
+                self.assertEqual(classify_failure(stderr=f"Code=OperationNotAllowed\nMessage={message}"), expected)
+                self.assertEqual(classify_failure(stdout=json.dumps(
+                    {"code": "OperationNotAllowed", "message": message})), expected)
+        expected = DeploymentFailure("STOP", "OperationNotAllowed")
+        self.assertEqual(classify_failure(
+            stdout="Quota utilization is 80%.",
+            stderr="ERROR: (OperationNotAllowed) This operation would detach a protected disk.",
+        ), expected)
+        self.assertEqual(classify_failure(
+            stderr="Code=OperationNotAllowed Message=Disk is protected.\nQuota utilization is 80%.",
+        ), expected)
+
+    def test_non_capacity_failure_wins_over_retryable_sibling(self):
+        for code, expected_code in (("RequestDisallowedByPolicy", "RequestDisallowedByPolicy"), ("NewError", None)):
+            with self.subTest(code=code):
+                payload = {"error": {"code": "DeploymentFailed", "details": [
+                    {"code": "AllocationFailed"}, {"code": code},
+                ]}}
+                self.assertEqual(classify_failure(stderr=json.dumps(payload)), DeploymentFailure("STOP", expected_code))
+        self.assertEqual(classify_failure(
+            stdout='{"error":{"code":"AllocationFailed"}}',
+            stderr="ERROR: (AuthorizationFailed) Sign-in required.",
+        ), DeploymentFailure("STOP", "AuthorizationFailed"))
+
+    def test_missing_unknown_or_ambiguous_evidence_stops(self):
+        for text in (
+            "",
+            "Consider checking whether this is an AllocationFailed error.",
+            'ERROR: (DeploymentFailed) See deployment operations.',
+            '{"code":"InternalError","message":"Previous error: AllocationFailed"}',
+            '{"@level":"warn","type":"diagnostic",'
+            '"diagnostic":{"severity":"warning","detail":"Code=AllocationFailed"}}',
+            '{"code":"AllocationFailed"}\n{"code":"QuotaExceeded"}',
+            '{"error":{"code":"SkuNotAvailable","details":[{"message":"Unidentified error"}]}}',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(classify_failure(stderr=text), DeploymentFailure("STOP"))

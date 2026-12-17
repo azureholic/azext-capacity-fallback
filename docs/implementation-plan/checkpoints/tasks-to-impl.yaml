@@ -1,13 +1,13 @@
 metadata:
   generated: "2026-12-16"
   source_tasks: "docs/implementation-plan/plan.md"
-  last_updated: "2026-12-16"
+  last_updated: "2026-12-17"
 summary:
   total_tasks: 41
-  completed_tasks: 7
+  completed_tasks: 9
   in_progress_tasks: 0
-  pending_tasks: 34
-  completion_percentage: 17.1
+  pending_tasks: 32
+  completion_percentage: 22.0
 tasks:
   - task_id: T000
     description: "Build and verify the development wheel scaffold"
@@ -174,6 +174,39 @@ tasks:
     upstream_trace:
       plan_item: "1.3"
       requirements: ["REQ-001", "REQ-022", "REQ-023", "REQ-027"]
+  - task_id: T015
+    description: "Implement the data-driven deployment error classifier"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/azext_capacity_fallback/data/error-classes.json"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/errors.py"
+        - file: "src/capacity-fallback/setup.cfg"
+        - file: "tests/run_checks.py"
+    verification:
+      notes: "Checked codes against public Microsoft Learn references; verified parsing and resource loading offline. The classifier is not wired into the deployment command yet."
+    upstream_trace:
+      plan_item: "3.1"
+      requirements: ["REQ-011"]
+  - task_id: T016
+    description: "Cover deployment error classes and document failure reasons"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "tests/unit/test_error_classifier.py"
+        - file: "tests/fixtures/arm_deployment_error.json"
+        - file: "tests/fixtures/terraform_deployment_error.json"
+        - file: "docs/reason-codes.md"
+    verification:
+      test_results:
+        command: "python -m unittest discover -s tests/unit -p test_error_classifier.py"
+        passed: 7
+        failed: 0
+        skipped: 0
+        failures: []
+    upstream_trace:
+      plan_item: "3.1"
+      requirements: ["REQ-011"]
 pending_tasks:
   - task_id: T007
     description: "Implement Azure CLI capacity provider and per-run response cache"
