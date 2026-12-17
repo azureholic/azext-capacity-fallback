@@ -71,7 +71,7 @@
           "item_id": "2.2", "description": "Deterministic candidate and zone expansion",
           "tasks": [
             {"task_id": "T009", "description": "Implement configurable ranked candidate/zone expansion inside residency boundaries", "status": "completed", "depends_on": ["T004", "T007"], "blocked_by": []},
-            {"task_id": "T010", "description": "Test zone-specific order, alternate fallback order and seeded residency/determinism", "status": "pending", "depends_on": ["T009"], "blocked_by": []}
+            {"task_id": "T010", "description": "Test zone-specific order, alternate fallback order and seeded residency/determinism", "status": "completed", "depends_on": ["T009"], "blocked_by": []}
           ]
         },
         {

@@ -4,10 +4,10 @@ metadata:
   last_updated: "2026-12-17"
 summary:
   total_tasks: 41
-  completed_tasks: 12
+  completed_tasks: 13
   in_progress_tasks: 0
-  pending_tasks: 29
-  completion_percentage: 29.3
+  pending_tasks: 28
+  completion_percentage: 31.7
 tasks:
   - task_id: T000
     description: "Build and verify the development wheel scaffold"
@@ -248,9 +248,25 @@ tasks:
     upstream_trace:
       plan_item: "2.2"
       requirements: ["REQ-006", "REQ-007"]
-pending_tasks:
   - task_id: T010
-    description: "Test zone-specific order, alternate fallback order and seeded residency/determinism"
+    description: "Test ranked zone expansion, residency and deterministic ordering"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "tests/unit/test_candidate_expansion.py"
+    verification:
+      test_results:
+        command: "python -m unittest discover -s tests/unit -p test_candidate_expansion.py"
+        passed: 7
+        failed: 0
+        skipped: 0
+        failures: []
+    upstream_trace:
+      plan_item: "2.2"
+      requirements: ["REQ-006", "REQ-007"]
+pending_tasks:
+  - task_id: T011
+    description: "Implement access, quota and feasibility pre-flight evaluator"
     blocked_by: []
 untracked_changes: []
 validation:
