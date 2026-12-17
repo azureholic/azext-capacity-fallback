@@ -20,7 +20,8 @@ if TYPE_CHECKING:
     from .plan import Plan
 
 
-_PLACEHOLDER = re.compile(r"\{\{([^{}]+)\}\}")
+# Match complete tokens and unmatched openings; closing braces may be literal JSON.
+_PLACEHOLDER = re.compile(r"\{\{([^{}]+)\}\}|\{\{(?!\{)")
 _PLACEMENT_PLACEHOLDERS = {"location", "vmSize", "zones", "zones:json"}
 _PARAMETER_KEYS = {"location", "vmSize", "zones"}
 _AZ_EXECUTABLES = {"az", "az.exe", "az.cmd", "az.bat"}
@@ -230,20 +231,21 @@ def render_command(
             raise CommandRenderError("--params-file-mode requires outputs.paramsFile in the plan.")
 
     def replace_match(match: re.Match[str]) -> str:
+        placeholder = match[1]
+        if placeholder is None:
+            raise CommandRenderError("A command template contains an incomplete placeholder.")
         value = _replacement(
-            match.group(1),
+            placeholder,
             plan,
             candidate,
             params_file_mode=params_file_mode,
             subscription_id=subscription_id,
         )
-        if params_file_mode and match.group(1) in _PLACEMENT_PLACEHOLDERS:
+        if params_file_mode and placeholder in _PLACEMENT_PLACEHOLDERS:
             raise CommandRenderError(
                 "Placement placeholders cannot be combined with --params-file-mode."
             )
         return value
 
     rendered = tuple(_PLACEHOLDER.sub(replace_match, argument) for argument in arguments)
-    if any("{{" in argument or "}}" in argument for argument in rendered):
-        raise CommandRenderError("A command template contains an incomplete placeholder.")
     return _bind_azure_deployment_subscription(rendered, subscription_id)

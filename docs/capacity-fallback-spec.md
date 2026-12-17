@@ -267,7 +267,8 @@ names). They can be used as argument values alongside the placement placeholders
 `{{paramsFile}}` resolves to `outputs.paramsFile` only with
 `--params-file-mode`; that mode cannot be combined with inline placement
 placeholders. All substitutions preserve argument boundaries and are passed
-without shell evaluation.
+without shell evaluation. Literal closing braces in nested JSON are preserved,
+and substituted values are not interpreted as new templates.
 
 `{{subscriptionId}}` resolves to the subscription selected for the run and
 works in either parameter mode. Direct `az deployment` commands receive that

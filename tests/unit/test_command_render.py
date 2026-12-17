@@ -76,6 +76,28 @@ class CommandRenderingTests(unittest.TestCase):
 
         self.assertEqual(rendered, ("--zones", "", "--json-zones", "[]"))
 
+    def test_renders_nested_json_without_treating_data_braces_as_placeholders(self):
+        selected_plan = plan()
+        selected_plan["regionOverrides"]["region-a"]["network"] = {"config": {"note": "{{literal}}"}}
+        rendered = render_command(
+            [
+                "deploy",
+                'literal={"settings":{"enabled":true}}',
+                'settings={"network":{"location":"{{location}}"}}',
+                "network={{region.network}}",
+                "wrapped={{{location}}}",
+            ],
+            selected_plan,
+            Candidate("region-a", "size-a", ()),
+        )
+        self.assertEqual(rendered, (
+            "deploy",
+            'literal={"settings":{"enabled":true}}',
+            'settings={"network":{"location":"region-a"}}',
+            'network={"config":{"note":"{{literal}}"}}',
+            "wrapped={region-a}",
+        ))
+
     def test_removes_parser_retained_separator_from_command_remainder(self):
         rendered = render_command(
             ["--", "deploy", "argument with spaces"],
