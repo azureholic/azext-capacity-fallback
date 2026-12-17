@@ -88,10 +88,13 @@ meanings.
   [Cosmos DB master keys](https://learn.microsoft.com/en-us/rest/api/cosmos-db-resource-provider/database-accounts/list-keys),
   [Key Vault secret bundles](https://learn.microsoft.com/en-us/rest/api/keyvault/secrets/get-secret/get-secret),
   Terraform outputs marked sensitive, and values of secret-named settings
-  such as `CLIENT_SECRET`. When a secret's end cannot be determined, the rest
-  of that diagnostic text is omitted. Identifier redaction covers ARM scopes,
-  quoted resource names, and command options such as `--resource-group`,
-  including inside encoded JSON.
+  such as `CLIENT_SECRET`. They also redact connection-string fields and
+  passwords, including `Pwd` and
+  [doubled quote escapes](https://learn.microsoft.com/en-us/sql/connect/ado-net/connection-strings#quote-values).
+  When a secret's end cannot be determined, the rest of that diagnostic text
+  is omitted. Identifier redaction covers ARM scopes, quoted resource names,
+  and command options such as `--resource-group`, including inside encoded
+  JSON.
 - Failed-attempt cleanup is not implemented; deployments leave resources in
   place. Only `onFailedAttempt: leave` is accepted; delete-mode plans fail
   validation.

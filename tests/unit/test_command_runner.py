@@ -285,6 +285,37 @@ class CommandRunnerTests(unittest.TestCase):
                         "stderr: " + expected,
                     )
 
+    def test_redacts_connection_string_fields_and_text_password_aliases(self):
+        result = CommandResult(
+            1,
+            json.dumps({"connectionString": "Server=example.test;Pwd=SYNTHETIC_PASSWORD;Encrypt=True"}),
+            "Server=example.test;Pwd=SYNTHETIC_PASSWORD;Encrypt=True\n"
+            "Connection String=Server=example.test;Pwd=SYNTHETIC_PASSWORD;Encrypt=True",
+        )
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                stderr, connection, stdout = result.redacted_diagnostics(
+                    include_identifiers=include_identifiers,
+                ).splitlines()
+                self.assertEqual(stderr, "stderr: Server=example.test;Pwd=[REDACTED];Encrypt=True")
+                self.assertEqual(connection, "Connection String=[REDACTED]")
+                self.assertEqual(json.loads(stdout.removeprefix("stdout: ")), {"connectionString": "[REDACTED]"})
+
+    def test_redacts_doubled_quotes_without_leaving_a_secret_suffix(self):
+        for value, suffix in (
+            ("'first''SYNTHETIC_TAIL';Encrypt=True", ";Encrypt=True"),
+            ('"first""SYNTHETIC_TAIL";Encrypt=True', ";Encrypt=True"),
+            (r"'first\''SYNTHETIC_TAIL';Encrypt=True", ";Encrypt=True"),
+            ("'first''SYNTHETIC_TAIL", ""),
+        ):
+            for include_identifiers in (False, True):
+                with self.subTest(value=value, include_identifiers=include_identifiers):
+                    result = CommandResult(1, "", "Password=" + value)
+                    self.assertEqual(
+                        result.redacted_diagnostics(include_identifiers=include_identifiers),
+                        "stderr: Password=[REDACTED]" + suffix,
+                    )
+
     def test_redacts_storage_key_records_without_a_key_collection_field(self):
         record = {"keyName": "key1", "permissions": "Full", "value": "SYNTHETIC_STORAGE_KEY"}
         safe = {**record, "value": "[REDACTED]"}

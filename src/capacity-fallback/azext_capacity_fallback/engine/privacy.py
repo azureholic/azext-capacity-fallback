@@ -8,12 +8,13 @@ from collections.abc import Mapping
 
 _REDACTED = "[REDACTED]"
 _AUTHORIZATION_NAME = r"(?:proxy[_-]?)?authorization"
+_CONNECTION_FIELD_NAME = r"[\w-]*connection[_ -]?strings?"
 _SECRET_FIELD_NAME = (
-    r"shared[_-]?access[_-]?signature|keys?|"
+    r"shared[_-]?access[_-]?signature|keys?|pwd|"
     r"[\w-]*(?:(?:access|account|api|master|private|primary|secondary)[_-]?keys?|"
     r"credentials?|passwords?|secrets?|tokens?)"
 )
-_SECRET_KEY = re.compile(rf"(?:{_AUTHORIZATION_NAME}|{_SECRET_FIELD_NAME})")
+_SECRET_KEY = re.compile(rf"(?:{_AUTHORIZATION_NAME}|{_CONNECTION_FIELD_NAME}|{_SECRET_FIELD_NAME})")
 _IDENTIFIER_KEYS = {
     "customer",
     "customerid",
@@ -32,7 +33,8 @@ _IDENTIFIER_KEYS = {
 _BEARER_TOKEN = re.compile(r"""(?i)\bBearer\s+[^\s"',;]+""")
 _QUOTED_VALUE = r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
 _QUOTE_START = re.compile(r"""\s*(?=["'])""")
-_QUOTED_SECRET = re.compile(_QUOTED_VALUE)
+# Keep doubled quotes inside the value, even after a backslash or if truncated.
+_QUOTED_SECRET = re.compile(r"""(?:"(?:\\(?="")|\\.|""|[^"\\])*+"|'(?:\\(?='')|\\.|''|[^'\\])*+')""")
 _YAML_BLOCK = re.compile(r"\s*[|>](?:[1-9][+-]?|[+-][1-9]?)?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|\Z)")
 _OPTION_SEPARATOR = r"(?:=[ \t]*|[ \t]+(?=\S))"
 _COMMAND_IDENTIFIER_NAME = (
@@ -44,8 +46,9 @@ _COMMAND_IDENTIFIER_KEY = re.compile(_COMMAND_IDENTIFIER_NAME)
 _FIELD_OR_JSON = re.compile(
     r"""(?i)(?<![\w-])(?:"""
     rf"""(?P<header>["']?{_AUTHORIZATION_NAME}["']?[ \t]*[:=][ \t]*|--{_AUTHORIZATION_NAME}{_OPTION_SEPARATOR})|"""
+    rf"""(?P<connection>["']?{_CONNECTION_FIELD_NAME}["']?\s*[:=]\s*)|"""
     rf"""["']?(?:{_SECRET_FIELD_NAME})["']?\s*[:=]\s*|"""
-    rf"""--(?:{_SECRET_FIELD_NAME}){_OPTION_SEPARATOR}|"""
+    rf"""--(?:{_CONNECTION_FIELD_NAME}|{_SECRET_FIELD_NAME}){_OPTION_SEPARATOR}|"""
     rf"""(?P<identifier>["']?(?:{_COMMAND_IDENTIFIER_NAME})["']?\s*[:=]\s*|"""
     rf"""(?:--(?:{_COMMAND_IDENTIFIER_NAME}|subscription)|-[gn]){_OPTION_SEPARATOR}))|(?P<json>[{{\["])"""
 )
@@ -77,8 +80,8 @@ def subscription_hash(subscription_id: str) -> str:
 
 
 def _unquoted_value_end(text: str, offset: int, marker: re.Match[str]) -> int:
-    if marker[0].startswith("-") or _YAML_BLOCK.match(text, offset):
-        # Rendered switches and YAML excerpts may omit value boundaries.
+    if marker[0].startswith("-") or marker["connection"] or _YAML_BLOCK.match(text, offset):
+        # These forms may omit reliable value boundaries.
         return len(text)
     if marker["header"] or marker["identifier"]:
         matcher = _HEADER_VALUE if marker["header"] else _IDENTIFIER_VALUE
