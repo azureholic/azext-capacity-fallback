@@ -93,6 +93,10 @@ class PreflightEvaluatorTests(unittest.TestCase):
         self.assertEqual(result.outcome, "ready")
         self.assertEqual(result.zone_mappings["region-a"][0]["physical"], "region-a-az1")
         self.assertFalse(result.rejected)
+        self.assertEqual(
+            result.requested_vcpus,
+            {("region-a", "first"): 8, ("region-a", "second"): 4},
+        )
         self.assertEqual(provider.call_counts["get_sku_availability"], 1)
         self.assertEqual(provider.call_counts["get_quota_usage"], 1)
         self.assertEqual(provider.call_counts["get_zone_mappings"], 1)
@@ -149,6 +153,18 @@ class PreflightEvaluatorTests(unittest.TestCase):
         self.assertEqual(result.rejected[0].reason, "QUOTA_FAMILY_SHORT")
         self.assertEqual(result.rejected[0].shortfall_vcpu, 6)
         self.assertEqual(result.blocker_summary["quota"], 1)
+        family_position = result.quota_positions[("region-a", "size-a")][0]
+        self.assertEqual(
+            (
+                family_position.scope,
+                family_position.name,
+                family_position.current,
+                family_position.limit,
+                family_position.requested_vcpu,
+                family_position.shortfall_vcpu,
+            ),
+            ("family", FAMILY, 14, 16, 8, 6),
+        )
 
         regional_short = provider_for(
             sku_record(),
@@ -157,6 +173,18 @@ class PreflightEvaluatorTests(unittest.TestCase):
         result = evaluate_preflight(plan(zones={"mode": "none"}), regional_short, SUBSCRIPTION)
         self.assertEqual(result.rejected[0].reason, "QUOTA_REGIONAL_SHORT")
         self.assertEqual(result.rejected[0].shortfall_vcpu, 6)
+        regional_position = result.quota_positions[("region-a", "size-a")][1]
+        self.assertEqual(
+            (
+                regional_position.scope,
+                regional_position.name,
+                regional_position.current,
+                regional_position.limit,
+                regional_position.requested_vcpu,
+                regional_position.shortfall_vcpu,
+            ),
+            ("regional", "cores", 14, 16, 8, 6),
+        )
 
     def test_blocker_summary_distinguishes_access_and_zone_failures(self):
         provider = provider_for(

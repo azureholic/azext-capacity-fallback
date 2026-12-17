@@ -145,6 +145,7 @@ class DeployCommandContractTests(ExtensionContractHelpers, TestCase):
                 },
             )
             self.assertNotIn("argument with spaces", skipped.stdout)
+            self.assertFalse((working_directory / "azcap-request-draft.md").exists())
             read_decision("skip-preflight", "deployed")
 
             queried = invoke(
@@ -243,9 +244,16 @@ class DeployCommandContractTests(ExtensionContractHelpers, TestCase):
                     "'ERROR: (AllocationFailed) capacity unavailable\\n'); "
                     "raise SystemExit(1)",
                 ],
+                options=("--emit-request-draft",),
             )
             self.assertEqual(exhausted.returncode, 11, exhausted.stdout + exhausted.stderr)
             self.assertEqual(exhausted.stdout, "")
+            request_draft = working_directory / "azcap-request-draft.md"
+            self.assertTrue(request_draft.is_file())
+            self.assertIn(
+                "no request was filed",
+                request_draft.read_text(encoding="utf-8"),
+            )
             exhausted_attempts = [
                 item
                 for item in read_decision("exhausted", "exhausted")["attempts"]

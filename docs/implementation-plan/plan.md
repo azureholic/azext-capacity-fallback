@@ -279,7 +279,7 @@ unless explicitly requested; unsupported/skipped probes never claim capacity.
 **Requirements:** REQ-015, REQ-018.
 
 - [x] T033 [US4] [Plan:5.3] Add `src/capacity-fallback/azext_capacity_fallback/engine/request_draft.py`; implement `--emit-request-draft` for quota-blocked/exhausted runs with service, regions/reason placeholders, zones, sizes, quantities/vCPUs, alternatives, errors, quota position, and business-impact/date/request placeholders. Default-redact identifiers and never file a request; automatic emission remains D01. Depends: T013, T020.
-- [ ] T034 [US4] [Plan:5.3] Add `tests/unit/test_request_draft.py` for trigger/flag combinations, complete fields, privacy, quota/exhaustion examples, and no network/support-request operations. Depends: T033.
+- [x] T034 [US4] [Plan:5.3] Add `tests/unit/test_request_draft.py` for trigger/flag combinations, complete fields, privacy, quota/exhaustion examples, and no network/support-request operations. Depends: T033. Verified: focused request-draft/preflight/explain suite passed (22 tests); the installed-wheel CLI contract could not run because the bundled Azure CLI Python lacks `jsonschema`.
 
 ### M6 - Hardening, documentation, and release readiness
 
