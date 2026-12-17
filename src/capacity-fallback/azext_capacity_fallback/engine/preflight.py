@@ -72,6 +72,17 @@ class _EvaluationContext:
 
 
 @dataclass(frozen=True)
+class QuotaAnalysis:
+    """Quota data needed for deployment fallback and request drafts."""
+
+    vm_families: Mapping[tuple[str, str], str] = field(default_factory=dict)
+    requested_vcpus: Mapping[tuple[str, str], int] = field(default_factory=dict)
+    quota_positions: Mapping[tuple[str, str], tuple[QuotaPosition, ...]] = field(
+        default_factory=dict
+    )
+
+
+@dataclass(frozen=True)
 class PreflightResult:
     """Ordered viable placements, rejected candidates, mappings and warnings."""
 
@@ -81,11 +92,22 @@ class PreflightResult:
     zone_mappings: Mapping[str, Sequence[ZoneMappingRecord]]
     warnings: tuple[QuotaWarning, ...]
     blocker_summary: Mapping[Blocker, int]
-    vm_families: Mapping[tuple[str, str], str] = field(default_factory=dict)
-    requested_vcpus: Mapping[tuple[str, str], int] = field(default_factory=dict)
-    quota_positions: Mapping[tuple[str, str], tuple[QuotaPosition, ...]] = field(
-        default_factory=dict
-    )
+    quota_analysis: QuotaAnalysis = field(default_factory=QuotaAnalysis)
+
+    @property
+    def vm_families(self) -> Mapping[tuple[str, str], str]:
+        """Return VM family data used to avoid same-family quota retries."""
+        return self.quota_analysis.vm_families
+
+    @property
+    def requested_vcpus(self) -> Mapping[tuple[str, str], int]:
+        """Return requested vCPUs for each evaluated region and size."""
+        return self.quota_analysis.requested_vcpus
+
+    @property
+    def quota_positions(self) -> Mapping[tuple[str, str], tuple[QuotaPosition, ...]]:
+        """Return quota positions for each evaluated region and size."""
+        return self.quota_analysis.quota_positions
 
     @property
     def chosen(self) -> PlacementCandidate | None:
@@ -549,7 +571,9 @@ def evaluate_preflight(
         zone_mappings=zone_mappings,
         warnings=tuple(warnings),
         blocker_summary=_blocker_summary(rejected),
-        vm_families=vm_families,
-        requested_vcpus=requested_vcpus,
-        quota_positions=quota_positions,
+        quota_analysis=QuotaAnalysis(
+            vm_families=vm_families,
+            requested_vcpus=requested_vcpus,
+            quota_positions=quota_positions,
+        ),
     )

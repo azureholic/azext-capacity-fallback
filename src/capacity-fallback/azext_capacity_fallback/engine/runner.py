@@ -40,6 +40,33 @@ class FallbackResult:
     notes: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class _RunContext:
+    plan: Plan
+    preflight: PreflightResult
+    max_total: int
+    retries_per_candidate: int
+    backoff_seconds: int
+    params_file_mode: bool
+    notes: list[str]
+
+
+@dataclass
+class _RunProgress:
+    attempts: list[Mapping[str, object]]
+    number: int
+    execution_count: int = 0
+    last_failure: DeploymentFailure | None = None
+    last_command_result: CommandResult | None = None
+
+
+@dataclass
+class _SuppressedCandidates:
+    access: set[tuple[str, str]] = field(default_factory=set)
+    quota_families: set[tuple[str, str]] = field(default_factory=set)
+    quota_regions: set[str] = field(default_factory=set)
+
+
 def _empty_preflight_result() -> PreflightResult:
     return PreflightResult(
         viable=(),
@@ -49,6 +76,132 @@ def _empty_preflight_result() -> PreflightResult:
         warnings=(),
         blocker_summary={"access": 0, "quota": 0, "zones": 0},
     )
+
+
+def _candidate_skip(
+    context: _RunContext,
+    candidate: PlacementCandidate,
+    progress: _RunProgress,
+    suppressed: _SuppressedCandidates,
+) -> tuple[str | None, DeploymentFailure | None]:
+    region_key = candidate.region.casefold()
+    size_key = candidate.size.casefold()
+    family = context.preflight.vm_families.get((candidate.region, candidate.size))
+
+    if progress.execution_count >= context.max_total:
+        return "ATTEMPT_BUDGET_EXHAUSTED", None
+    if (region_key, size_key) in suppressed.access:
+        return "ACCESS_SUPPRESSED", DeploymentFailure("ACCESS")
+    if (
+        region_key in suppressed.quota_regions
+        or (
+            family is not None
+            and (region_key, family.casefold()) in suppressed.quota_families
+        )
+    ):
+        return "QUOTA_FAMILY_REGION_SUPPRESSED", DeploymentFailure("QUOTA")
+    return None, None
+
+
+def _record_rejection(
+    candidate: PlacementCandidate,
+    progress: _RunProgress,
+    reason: str,
+    failure: DeploymentFailure | None,
+) -> None:
+    progress.attempts.append(
+        _attempt_record(
+            candidate,
+            progress.number,
+            "rejected",
+            failure=failure,
+            reason=reason,
+        )
+    )
+    progress.number += 1
+
+
+def _execute_candidate(
+    context: _RunContext,
+    candidate: PlacementCandidate,
+    rendered_command: Sequence[str],
+    progress: _RunProgress,
+    suppressed: _SuppressedCandidates,
+) -> FallbackResult | None:
+    """Execute one candidate; return a result only when the run is complete."""
+    region_key = candidate.region.casefold()
+    size_key = candidate.size.casefold()
+    family = context.preflight.vm_families.get((candidate.region, candidate.size))
+    candidate_retries = 0
+
+    while progress.execution_count < context.max_total:
+        if context.params_file_mode:
+            parameter_path = context.plan.get("outputs", {}).get("paramsFile")
+            if not isinstance(parameter_path, str) or not parameter_path:
+                raise CommandRenderError(
+                    "--params-file-mode requires outputs.paramsFile in the plan."
+                )
+            write_parameter_file(context.plan, candidate, parameter_path)
+
+        progress.last_command_result = run_command(rendered_command)
+        progress.execution_count += 1
+        if progress.last_command_result.returncode == 0:
+            progress.attempts.append(
+                _attempt_record(candidate, progress.number, "succeeded")
+            )
+            return FallbackResult(
+                context.preflight,
+                "deployed",
+                candidate,
+                tuple(progress.attempts),
+                notes=tuple(context.notes),
+            )
+
+        progress.last_failure = classify_failure(
+            stdout=progress.last_command_result.stdout,
+            stderr=progress.last_command_result.stderr,
+        )
+        progress.attempts.append(
+            _attempt_record(
+                candidate,
+                progress.number,
+                "failed",
+                failure=progress.last_failure,
+            )
+        )
+        progress.number += 1
+
+        if progress.last_failure.category == "STOP":
+            return FallbackResult(
+                context.preflight,
+                "failed",
+                None,
+                tuple(progress.attempts),
+                failure=progress.last_failure,
+                last_command_result=progress.last_command_result,
+                notes=tuple(context.notes),
+            )
+        if progress.last_failure.category == "ACCESS":
+            suppressed.access.add((region_key, size_key))
+            return None
+        if progress.last_failure.category == "QUOTA":
+            if family is None:
+                suppressed.quota_regions.add(region_key)
+                quota_note = (
+                    "With pre-flight skipped, quota fallback is limited to different "
+                    "regions because VM family data is unavailable."
+                )
+                if quota_note not in context.notes:
+                    context.notes.append(quota_note)
+            else:
+                suppressed.quota_families.add((region_key, family.casefold()))
+            return None
+        if candidate_retries >= context.retries_per_candidate:
+            return None
+        candidate_retries += 1
+        if context.backoff_seconds:
+            time.sleep(context.backoff_seconds)
+    return None
 
 
 def _attempt_record(
@@ -121,143 +274,42 @@ def run_deployment(
     ]
 
     attempts_config = plan.get("attempts", {})
-    max_total = attempts_config.get("maxTotal", _DEFAULT_MAX_TOTAL)
-    retries_per_candidate = attempts_config.get(
-        "perCandidateRetries",
-        _DEFAULT_PER_CANDIDATE_RETRIES,
+    context = _RunContext(
+        plan=plan,
+        preflight=preflight,
+        max_total=attempts_config.get("maxTotal", _DEFAULT_MAX_TOTAL),
+        retries_per_candidate=attempts_config.get(
+            "perCandidateRetries",
+            _DEFAULT_PER_CANDIDATE_RETRIES,
+        ),
+        backoff_seconds=attempts_config.get("backoffSeconds", _DEFAULT_BACKOFF_SECONDS),
+        params_file_mode=params_file_mode,
+        notes=notes,
     )
-    backoff_seconds = attempts_config.get("backoffSeconds", _DEFAULT_BACKOFF_SECONDS)
-    access_suppressed: set[tuple[str, str]] = set()
-    quota_suppressed: set[tuple[str, str]] = set()
-    quota_suppressed_regions: set[str] = set()
-    deployment_attempts: list[Mapping[str, object]] = []
-    number = len(preflight.evaluations) + 1
-    execution_count = 0
-    last_failure = None
-    last_command_result = None
+    progress = _RunProgress([], len(preflight.evaluations) + 1)
+    suppressed = _SuppressedCandidates()
 
     for candidate, rendered_command in rendered:
-        region_key = candidate.region.casefold()
-        size_key = candidate.size.casefold()
-        family = preflight.vm_families.get((candidate.region, candidate.size))
-
-        if execution_count >= max_total:
-            deployment_attempts.append(
-                _attempt_record(
-                    candidate,
-                    number,
-                    "rejected",
-                    reason="ATTEMPT_BUDGET_EXHAUSTED",
-                )
-            )
-            number += 1
+        reason, failure = _candidate_skip(context, candidate, progress, suppressed)
+        if reason is not None:
+            _record_rejection(candidate, progress, reason, failure)
             continue
-        if (region_key, size_key) in access_suppressed:
-            deployment_attempts.append(
-                _attempt_record(
-                    candidate,
-                    number,
-                    "rejected",
-                    failure=DeploymentFailure("ACCESS"),
-                    reason="ACCESS_SUPPRESSED",
-                )
-            )
-            number += 1
-            continue
-        if (
-            region_key in quota_suppressed_regions
-            or (
-                family is not None
-                and (region_key, family.casefold()) in quota_suppressed
-            )
-        ):
-            deployment_attempts.append(
-                _attempt_record(
-                    candidate,
-                    number,
-                    "rejected",
-                    failure=DeploymentFailure("QUOTA"),
-                    reason="QUOTA_FAMILY_REGION_SUPPRESSED",
-                )
-            )
-            number += 1
-            continue
-
-        candidate_retries = 0
-        while execution_count < max_total:
-            if params_file_mode:
-                parameter_path = plan.get("outputs", {}).get("paramsFile")
-                if not isinstance(parameter_path, str) or not parameter_path:
-                    raise CommandRenderError(
-                        "--params-file-mode requires outputs.paramsFile in the plan."
-                    )
-                write_parameter_file(plan, candidate, parameter_path)
-
-            last_command_result = run_command(rendered_command)
-            execution_count += 1
-            if last_command_result.returncode == 0:
-                deployment_attempts.append(
-                    _attempt_record(candidate, number, "succeeded")
-                )
-                return FallbackResult(
-                    preflight,
-                    "deployed",
-                    candidate,
-                    tuple(deployment_attempts),
-                    notes=tuple(notes),
-                )
-
-            last_failure = classify_failure(
-                stdout=last_command_result.stdout,
-                stderr=last_command_result.stderr,
-            )
-            deployment_attempts.append(
-                _attempt_record(
-                    candidate,
-                    number,
-                    "failed",
-                    failure=last_failure,
-                )
-            )
-            number += 1
-
-            if last_failure.category == "STOP":
-                return FallbackResult(
-                    preflight,
-                    "failed",
-                    None,
-                    tuple(deployment_attempts),
-                    failure=last_failure,
-                    last_command_result=last_command_result,
-                    notes=tuple(notes),
-                )
-            if last_failure.category == "ACCESS":
-                access_suppressed.add((region_key, size_key))
-                break
-            if last_failure.category == "QUOTA":
-                if family is None:
-                    quota_suppressed_regions.add(region_key)
-                    quota_note = (
-                        "With pre-flight skipped, quota fallback is limited to different "
-                        "regions because VM family data is unavailable."
-                    )
-                    if quota_note not in notes:
-                        notes.append(quota_note)
-                else:
-                    quota_suppressed.add((region_key, family.casefold()))
-                break
-            if candidate_retries >= retries_per_candidate:
-                break
-            candidate_retries += 1
-            if backoff_seconds:
-                time.sleep(backoff_seconds)
+        result = _execute_candidate(
+            context,
+            candidate,
+            rendered_command,
+            progress,
+            suppressed,
+        )
+        if result is not None:
+            return result
 
     return FallbackResult(
         preflight,
         "exhausted",
         None,
-        tuple(deployment_attempts),
-        failure=last_failure,
-        last_command_result=last_command_result,
-        notes=tuple(notes),
+        tuple(progress.attempts),
+        failure=progress.last_failure,
+        last_command_result=progress.last_command_result,
+        notes=tuple(context.notes),
     )
