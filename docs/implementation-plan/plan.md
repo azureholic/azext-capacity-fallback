@@ -110,7 +110,7 @@ through a reviewed change; never silently convert a proposal into policy.
 | D05 | Section 11 uses `templates/azcap-steps.yml`; section 12 uses `templates/azdo/azcap-steps.yml` | T024: confirm canonical deliverable and whether a forwarding compatibility template is required. |
 | D06 | Section 7.4 requires deployment-created resource evidence, but section 10 lists no deployment-operations/cleanup methods | T021-T022: agree on the minimal provider contract and trustworthy ownership evidence for supported deployment tools. Never guess cleanup targets for arbitrary commands. |
 | D07 | Section 8 leaves multi-zone probe quantity, release timing, and failure/interruption retention underspecified | T029-T030: confirm probe lifecycle and unsupported-case outcome/logging. Do not claim proof after a skipped or unsupported probe. |
-| D08 | AC1's fixed request budget vs potentially paginated public API responses | T007-T008: document which calls the budget measures and confirm paging behavior; the simple three-region/two-size fixture must still meet AC1. Do not silently drop restricted SKUs or pages. |
+| D08 | AC1's fixed request budget vs potentially paginated public API responses | **Resolved:** AC1 counts actual HTTP requests for the unpaginated three-region/two-size fixture (at most seven). In production, consume all continuation pages before caching or evaluating a list. Do not drop restricted SKUs or use partial responses. |
 | D09 | Sections 6.4, 9.1, and AC12: resolved CLI process exit contract | Exit 21 identifies provider/API, CLI infrastructure, capacity-probe, and output I/O failures. Keep input errors at 2, deployment STOP at 20, and exits 0/10/11 unchanged; unexpected errors remain nonzero and explicit. The engine does not exit the process. |
 
 Source section 16.1 is resolved by the requested native Python Azure CLI
@@ -169,8 +169,8 @@ redacted schema-valid logs/parameters, and meet the AC1 request budget.
 
 **Requirements:** REQ-004, REQ-006, REQ-008.
 
-- [ ] T007 [US1] [Plan:2.1] Implement `src/capacity-fallback/azext_capacity_fallback/providers/az_cli.py` using authenticated in-process CLI-core clients/REST for public SKU/usages/subscription-location APIs, active-cloud endpoints, restricted SKU inclusion, documented versions, mappings, and per-subscription/region caches; do not spawn nested `az rest`. Handle pagination explicitly after D08 and isolate Reader-only operations from probes. Depends: T002. Gates: D08.
-- [ ] T008 [US1] [Plan:2.1] Add `tests/unit/test_az_cli_provider.py` with authenticated-client/transport mocks for non-public endpoints, provider errors, restrictions, paging, cache isolation, and counters; assert at most six SKU/usage calls plus one zone-mapping call for AC1, no mutation calls, no provider subprocesses, and fail-closed network access. Depends: T007.
+- [x] T007 [US1] [Plan:2.1] Implement `src/capacity-fallback/azext_capacity_fallback/providers/az_cli.py` using authenticated in-process CLI-core clients/REST for public SKU/usages/subscription-location APIs, active-cloud endpoints, restricted SKU inclusion, documented versions, mappings, and per-subscription/region caches; do not spawn nested `az rest`. Apply resolved D08 and isolate Reader-only operations from probes. Depends: T002.
+- [x] T008 [US1] [Plan:2.1] Add `tests/unit/test_az_cli_provider.py` with authenticated-client/transport mocks for non-public endpoints, provider errors, restrictions, paging, cache isolation, and counters; assert at most six SKU/usage calls plus one zone-mapping call for the unpaginated provider fixture, no mutation calls, no provider subprocesses, and fail-closed network access. The end-to-end AC1 assertion remains T014. Depends: T007.
 
 #### 2.2 Deterministic candidate and zone expansion
 

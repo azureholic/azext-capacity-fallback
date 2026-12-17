@@ -24,7 +24,7 @@
     {"id": "D05", "description": "Canonical Azure DevOps template path and optional compatibility template", "directly_blocks": ["T024"]},
     {"id": "D06", "description": "Provider cleanup operations and trustworthy failed-attempt ownership evidence", "directly_blocks": ["T021"]},
     {"id": "D07", "description": "Multi-zone probe quantities, release/failure lifecycle and unsupported outcomes", "directly_blocks": ["T029"]},
-    {"id": "D08", "description": "Pagination and exact request-budget accounting", "directly_blocks": ["T007"]},
+    {"id": "D08", "description": "Resolved: consume all pages before use; the seven-request ceiling applies to the unpaginated AC1 fixture", "directly_blocks": []},
     {"id": "D09", "description": "Resolved: reserve exit 21 for provider/API/CLI infrastructure/probe/output I/O; preserve 0/2/10/11/20", "directly_blocks": []}
   ],
   "phases": [
@@ -63,8 +63,8 @@
         {
           "item_id": "2.1", "description": "Azure provider, discovery and run cache",
           "tasks": [
-            {"task_id": "T007", "description": "Implement authenticated in-process read-only clients/REST, active cloud, paging and caches", "status": "pending", "depends_on": ["T002"], "blocked_by": ["D08"]},
-            {"task_id": "T008", "description": "Mock provider transports and test errors/restrictions/paging/caches/budgets/clouds without subprocess/network access", "status": "pending", "depends_on": ["T007"], "blocked_by": []}
+            {"task_id": "T007", "description": "Implement authenticated in-process read-only clients/REST, active cloud, paging and caches", "status": "completed", "depends_on": ["T002"], "blocked_by": []},
+            {"task_id": "T008", "description": "Mock provider transports and test errors/restrictions/paging/caches/budgets/clouds without subprocess/network access", "status": "completed", "depends_on": ["T007"], "blocked_by": []}
           ]
         },
         {
