@@ -165,10 +165,14 @@ def sanitize_command_output(value: str, *, include_identifiers: bool = False) ->
     return _UUID.sub(_REDACTED, value)
 
 
+def _normalize_key(key: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", key.casefold())
+
+
 def _sanitize_value(
     value: object, *, key: str, include_identifiers: bool, command_diagnostics: bool
 ) -> object:
-    normalized_key = re.sub(r"[^a-z0-9]", "", key.casefold())
+    normalized_key = _normalize_key(key)
     redact_identifier = not include_identifiers and (
         normalized_key in _IDENTIFIER_KEYS
         or (command_diagnostics and _COMMAND_IDENTIFIER_KEY.fullmatch(normalized_key))
@@ -177,10 +181,12 @@ def _sanitize_value(
         return _REDACTED
     if isinstance(value, Mapping):
         identifier = value.get("id")
+        setting_name = value.get("name")
         sensitive = (
             value.get("sensitive") is True
             or isinstance(value.get("keyName"), str)
             or (isinstance(identifier, str) and _SECRET_BUNDLE_ID.fullmatch(identifier))
+            or (isinstance(setting_name, str) and _SECRET_KEY.fullmatch(_normalize_key(setting_name)))
         )
         return {
             str(child_key): _REDACTED if sensitive and child_key == "value" else _sanitize_value(

@@ -324,6 +324,24 @@ class CommandRunnerTests(unittest.TestCase):
                 })
                 self.assertEqual(output["ordinary"]["value"], "public-value")
 
+    def test_redacts_secret_named_settings_in_raw_and_encoded_diagnostics(self):
+        settings = [
+            {"name": "CLIENT_SECRET", "value": "SYNTHETIC_CLIENT_SECRET"},
+            {"name": "Api-Key", "value": {"current": "SYNTHETIC_API_KEY"}},
+            {"name": "LOG_LEVEL", "value": "info"},
+        ]
+        raw = json.dumps(settings)
+        result = CommandResult(1, raw, json.dumps({"message": raw}))
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                stderr, stdout = result.redacted_diagnostics(include_identifiers=include_identifiers).splitlines()
+                expected = [
+                    {"name": setting["name"] if include_identifiers else "[REDACTED]", "value": value}
+                    for setting, value in zip(settings, ("[REDACTED]", "[REDACTED]", "info"))
+                ]
+                self.assertEqual(json.loads(stdout.removeprefix("stdout: ")), expected)
+                self.assertEqual(json.loads(json.loads(stderr.removeprefix("stderr: "))["message"]), expected)
+
     def test_redacts_space_separated_secret_switches_in_both_identifier_modes(self):
         prefix = "ERROR: unrecognized arguments: "
         for arguments, expected in (
