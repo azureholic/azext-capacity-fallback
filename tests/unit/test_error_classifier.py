@@ -126,6 +126,23 @@ class ErrorClassifierTests(unittest.TestCase):
             stderr="ERROR: (AuthorizationFailed) Sign-in required.",
         ), DeploymentFailure("STOP", "AuthorizationFailed"))
 
+    def test_python_tracebacks_stop_even_with_retryable_evidence(self):
+        capacity = '{"error":{"code":"AllocationFailed"}}'
+        for header in (
+            "Traceback (most recent call last):",
+            "  + Exception Group Traceback (most recent call last):",
+        ):
+            traceback = (
+                f'{header}\n  File "wrapper.py", line 10, in deploy\n'
+                "ValueError: invalid deployment configuration"
+            )
+            for streams in (
+                {"stdout": capacity, "stderr": traceback},
+                {"stderr": f"{capacity}\n{traceback}"},
+            ):
+                with self.subTest(streams=streams):
+                    self.assertEqual(classify_failure(**streams), DeploymentFailure("STOP"))
+
     def test_uncoded_error_stops_but_json_prefix_and_informational_lines_do_not(self):
         capacity = 'ERROR: Response body: {"error":{"code":"AllocationFailed"}}'
         self.assertEqual(

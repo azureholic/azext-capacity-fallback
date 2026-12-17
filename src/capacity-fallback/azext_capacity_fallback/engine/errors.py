@@ -33,6 +33,7 @@ _TEXT_CODE = re.compile(
 )
 _MESSAGE_FIELD = re.compile(r"^message\s*[:=]\s*", re.IGNORECASE)
 _ERROR_DIAGNOSTIC = re.compile(r"^error:\s*\S", re.IGNORECASE)
+_PYTHON_TRACEBACK = re.compile(r"(?:\+[ \t]*)?(?:Exception Group )?Traceback \(most recent call last\):")
 
 
 @dataclass(frozen=True)
@@ -137,6 +138,9 @@ def _text_errors(
     lines = text.splitlines()
     for index, raw_line in enumerate(lines):
         line = raw_line.strip()
+        if _PYTHON_TRACEBACK.fullmatch(line):
+            yield DeploymentFailure(_STOP)
+            continue
         if terraform:
             line = _TERRAFORM_OPERATION_PREFIX.sub("", line, count=1)
         match = _TEXT_CODE.match(line)
