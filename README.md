@@ -81,11 +81,12 @@ meanings.
 - Fallback never selects a region outside `residency.allowedRegions`.
 - Subscription, tenant, workload, and resource identifiers are redacted or
   hashed by default. `--include-identifiers` is an explicit opt-in and never
-  reveals credentials, tokens, or secrets. Diagnostic authorization headers
-  and secret fields, including Terraform outputs marked sensitive, are redacted
-  in either mode. When a secret's end cannot be determined, the rest of that
-  diagnostic text is omitted. Identifier redaction also applies inside
-  encoded JSON.
+  reveals credentials, tokens, or secrets. Diagnostics redact authorization
+  headers, secret command options, and secret fields such as
+  [Azure Storage key collections](https://learn.microsoft.com/en-us/rest/api/storagerp/storage-accounts/list-keys)
+  and Terraform outputs marked sensitive. When a secret's end cannot be
+  determined, the rest of that diagnostic text is omitted. Identifier
+  redaction covers ARM scopes and also applies inside encoded JSON.
 - Failed-attempt cleanup is not implemented; deployments leave resources in
   place. Only `onFailedAttempt: leave` is accepted; delete-mode plans fail
   validation.

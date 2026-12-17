@@ -240,14 +240,34 @@ class CommandRunnerTests(unittest.TestCase):
     def test_redacts_secret_collections_and_key_variants_in_both_identifier_modes(self):
         result = CommandResult(1, json.dumps({
             "secrets": [{"value": "SYNTHETIC_COLLECTION"}],
+            "keys": [{"keyName": "key1", "permissions": "Full", "value": "SYNTHETIC_STORAGE_KEY"}],
             "privateKey": "SYNTHETIC_PRIVATE_KEY",
             "primaryKey": {"value": "SYNTHETIC_PRIMARY_KEY"},
-        }), "secondary_key=SYNTHETIC_SECONDARY_KEY")
+        }), "secondary_key=SYNTHETIC_SECONDARY_KEY; key=SYNTHETIC_KEY")
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
                 diagnostics = result.redacted_diagnostics(include_identifiers=include_identifiers)
                 self.assertNotIn("SYNTHETIC_", diagnostics)
                 self.assertIn("secondary_key=[REDACTED]", diagnostics)
+                self.assertIn('"keys": "[REDACTED]"', diagnostics)
+
+    def test_redacts_space_separated_secret_switches_in_both_identifier_modes(self):
+        prefix = "ERROR: unrecognized arguments: "
+        for arguments, expected in (
+            ("--admin-password SYNTHETIC_PASSWORD SYNTHETIC_TAIL --location example",
+             "--admin-password [REDACTED]"),
+            ('--client-secret "SYNTHETIC_SECRET with spaces" --location example',
+             "--client-secret [REDACTED] --location example"),
+            ("--key=SYNTHETIC_KEY --location example", "--key=[REDACTED]"),
+            ("--admin-password --client-secret SYNTHETIC_SECRET", "--admin-password [REDACTED]"),
+        ):
+            for include_identifiers in (False, True):
+                with self.subTest(arguments=arguments, include_identifiers=include_identifiers):
+                    result = CommandResult(1, "", prefix + arguments)
+                    self.assertEqual(
+                        result.redacted_diagnostics(include_identifiers=include_identifiers),
+                        "stderr: " + prefix + expected,
+                    )
 
     def test_redacts_terraform_output_by_sensitivity_not_name(self):
         result = CommandResult(1, "", json.dumps({
@@ -288,6 +308,16 @@ class CommandRunnerTests(unittest.TestCase):
         disclosed = result.redacted_diagnostics(include_identifiers=True)
         self.assertIn("private-rg", disclosed)
         self.assertIn("private-vm", disclosed)
+
+    def test_redacts_subscription_and_group_scopes_unless_identifiers_are_enabled(self):
+        subscription = "/subscriptions/11111111-1111-4111-8111-111111111111"
+        group = f"{subscription}/resourceGroups/private-rg"
+        for scope in (subscription, group):
+            with self.subTest(scope=scope):
+                diagnostic = f'Scope "{scope}" was denied.'
+                result = CommandResult(1, "", diagnostic)
+                self.assertEqual(result.redacted_diagnostics(), 'stderr: Scope "[REDACTED]" was denied.')
+                self.assertEqual(result.redacted_diagnostics(include_identifiers=True), "stderr: " + diagnostic)
 
     def test_runs_rendered_regional_overrides_and_parameter_file_with_local_processes(self):
         selected_plan = plan()

@@ -9,7 +9,7 @@ from collections.abc import Mapping
 _REDACTED = "[REDACTED]"
 _AUTHORIZATION_NAME = r"(?:proxy[_-]?)?authorization"
 _SECRET_FIELD_NAME = (
-    r"shared[_-]?access[_-]?signature|"
+    r"shared[_-]?access[_-]?signature|keys?|"
     r"[\w-]*(?:(?:access|account|api|private|primary|secondary)[_-]?keys?|"
     r"credentials?|passwords?|secrets?|tokens?)"
 )
@@ -34,9 +34,12 @@ _QUOTED_VALUE = r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
 _QUOTE_START = re.compile(r"""\s*(?=["'])""")
 _QUOTED_SECRET = re.compile(_QUOTED_VALUE)
 _YAML_BLOCK = re.compile(r"\s*[|>](?:[1-9][+-]?|[+-][1-9]?)?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|\Z)")
+_OPTION_SEPARATOR = r"(?:=[ \t]*|[ \t]+(?=\S))"
 _FIELD_OR_JSON = re.compile(
-    rf"""(?i)(?<![\w-])(?:["']?(?P<header>{_AUTHORIZATION_NAME})["']?[ \t]*[:=][ \t]*|"""
-    rf"""["']?(?:{_SECRET_FIELD_NAME})["']?\s*[:=]\s*)|(?P<json>[{{\["])"""
+    rf"""(?i)(?<![\w-])(?:"""
+    rf"""(?P<header>["']?{_AUTHORIZATION_NAME}["']?[ \t]*[:=][ \t]*|--{_AUTHORIZATION_NAME}{_OPTION_SEPARATOR})|"""
+    rf"""["']?(?:{_SECRET_FIELD_NAME})["']?\s*[:=]\s*|"""
+    rf"""--(?:{_SECRET_FIELD_NAME}){_OPTION_SEPARATOR})|(?P<json>[{{\["])"""
 )
 # Unquoted authorization headers can contain a scheme and multiple credential tokens.
 _HEADER_VALUE = re.compile(r"[^ \t\r\n][^\r\n]*")
@@ -57,9 +60,9 @@ _COMMAND_IDENTIFIER_FIELD = re.compile(
     rf"""(?i)(["']?(?:{_COMMAND_IDENTIFIER_NAME})["']?\s*[:=]\s*)"""
     rf"""({_QUOTED_VALUE}|[^\s,;]+)"""
 )
-_ARM_RESOURCE_ID = re.compile(
+_ARM_SCOPE_OR_RESOURCE_ID = re.compile(
     r"""(?i)/subscriptions/[^/\s"']+(?:/resourceGroups/[^/\s"']+)?"""
-    r"""/providers/[^/\s"']+(?:/[^/\s"']+)*"""
+    r"""(?:/providers/[^/\s"']+(?:/[^/\s"']+)*)?"""
 )
 _UUID = re.compile(
     r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b"
@@ -72,7 +75,7 @@ def subscription_hash(subscription_id: str) -> str:
     return digest[:16]
 
 
-def _secret_end(text: str, offset: int, *, header: bool) -> int:
+def _secret_end(text: str, offset: int, *, header: bool, option: bool) -> int:
     if text.startswith(_REDACTED, offset):
         return offset + len(_REDACTED)
     if text[offset:offset + 1] in ("[", "{"):
@@ -85,8 +88,8 @@ def _secret_end(text: str, offset: int, *, header: bool) -> int:
     if quote_start:
         quoted = _QUOTED_SECRET.match(text, quote_start.end())
         return quoted.end() if quoted else len(text)
-    if _YAML_BLOCK.match(text, offset):
-        # A diagnostic excerpt does not reliably establish the YAML indentation boundary.
+    if option or _YAML_BLOCK.match(text, offset):
+        # Rendered switches can lose argument boundaries, and YAML excerpts may omit block boundaries.
         return len(text)
     matcher = _HEADER_VALUE if header else _FIELD_VALUE
     match = matcher.match(text, offset)
@@ -111,7 +114,9 @@ def _redact_fields(text: str, *, include_identifiers: bool, command_diagnostics:
             parts.extend((text[cursor:marker.start()], json.dumps(safe)))
         else:
             value_start = marker.end()
-            end = _secret_end(text, value_start, header=bool(marker["header"]))
+            end = _secret_end(
+                text, value_start, header=bool(marker["header"]), option=marker[0].startswith("--"),
+            )
             if end == value_start:
                 continue
             parts.extend((text[cursor:value_start], _REDACTED))
@@ -146,7 +151,7 @@ def sanitize_command_output(value: str, *, include_identifiers: bool = False) ->
     )
     if include_identifiers:
         return value
-    value = _ARM_RESOURCE_ID.sub(_REDACTED, value)
+    value = _ARM_SCOPE_OR_RESOURCE_ID.sub(_REDACTED, value)
     value = _RESOURCE_NAME_IN_PROSE.sub(lambda match: match.group(1) + _REDACTED, value)
     value = _COMMAND_IDENTIFIER_FIELD.sub(
         lambda match: match[0] if match[2] == f'"{_REDACTED}"' else match[1] + _REDACTED,
