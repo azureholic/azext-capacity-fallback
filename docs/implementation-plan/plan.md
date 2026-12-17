@@ -176,7 +176,7 @@ redacted schema-valid logs/parameters, and meet the AC1 request budget.
 
 **Requirements:** REQ-006, REQ-007.
 
-- [ ] T009 [US1] [Plan:2.2] Implement `src/capacity-fallback/azext_capacity_fallback/engine/candidates.py` for config-driven fallback nesting, ranked region/size order, and none/explicit/any sets from each SKU's unrestricted zones; enforce allowed regions throughout and apply the resolved D04 cardinality and numeric lexicographic ordering. Depends: T004, T007.
+- [x] T009 [US1] [Plan:2.2] Implement `src/capacity-fallback/azext_capacity_fallback/engine/candidates.py` for config-driven fallback nesting, ranked region/size order, and none/explicit/any sets from each SKU's unrestricted zones; enforce allowed regions throughout and apply the resolved D04 cardinality and numeric lexicographic ordering. Depends: T004, T007.
 - [ ] T010 [US1] [Plan:2.2] Add `tests/unit/test_candidate_expansion.py` with fixed expected orders, alternative fallback orders, size-specific zone restrictions, insufficient zones, and seeded generated-plan residency/determinism cases. Depends: T009.
 
 #### 2.3 Access, quota, and feasibility evaluation

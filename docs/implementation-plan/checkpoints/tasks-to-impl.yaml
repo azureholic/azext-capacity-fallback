@@ -4,10 +4,10 @@ metadata:
   last_updated: "2026-12-17"
 summary:
   total_tasks: 41
-  completed_tasks: 11
+  completed_tasks: 12
   in_progress_tasks: 0
-  pending_tasks: 30
-  completion_percentage: 26.8
+  pending_tasks: 29
+  completion_percentage: 29.3
 tasks:
   - task_id: T000
     description: "Build and verify the development wheel scaffold"
@@ -237,9 +237,20 @@ tasks:
     upstream_trace:
       plan_item: "2.1"
       requirements: ["REQ-004", "REQ-006", "REQ-008"]
-pending_tasks:
   - task_id: T009
     description: "Expand ranked placement candidates using reviewed zone enumeration rules"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/candidates.py"
+    verification:
+      notes: "Implements residency guard, ranked configurable dimension nesting, size-specific zone combinations, and resolved D04 tie-breaks. Focused expansion tests added in T010."
+    upstream_trace:
+      plan_item: "2.2"
+      requirements: ["REQ-006", "REQ-007"]
+pending_tasks:
+  - task_id: T010
+    description: "Test zone-specific order, alternate fallback order and seeded residency/determinism"
     blocked_by: []
 untracked_changes: []
 validation:
