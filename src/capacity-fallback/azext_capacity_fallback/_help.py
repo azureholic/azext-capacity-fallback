@@ -25,8 +25,10 @@ type: command
 short-summary: Run a deployment command with bounded placement fallback.
 long-summary: |
   Supply the wrapped command after '--'. Arguments are passed without shell
-  evaluation. Use --params-file-mode with {{paramsFile}} to reference the
-  generated parameters file instead of inline placement placeholders.
+  evaluation. Inline placement placeholders are {{location}}, {{vmSize}},
+  {{zones}} (comma-separated), and {{zones:json}} (JSON array). Use
+  --params-file-mode with {{paramsFile}} to reference the generated parameters
+  file instead.
   --skip-preflight still enforces residency and requires zones.mode 'none' or
   'explicit'; zone mode 'any' requires discovery. Decision logs redact
   identifiers unless --include-identifiers is supplied; secrets are always

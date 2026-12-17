@@ -58,6 +58,24 @@ az extension add --source <wheel-path> --yes --upgrade
 No extension-index entry is published. A private or public index is optional
 and separately authorized; the extension does not change the caller's index.
 
+## How do I use the commands?
+
+These are Azure CLI commands (`az`), not `azd` commands:
+
+```text
+az capacity-fallback --help
+az capacity-fallback preflight --plan <plan-file> --output json
+az capacity-fallback deploy --plan <plan-file> -- <deployment-command> <arguments>
+az capacity-fallback explain --log <decision-log> --markdown-file <report.md> --output json
+```
+
+The deploy command accepts `{{location}}`, `{{vmSize}}`, `{{zones}}`, and
+`{{zones:json}}` placeholders. Arguments after `--` are passed literally,
+without shell evaluation. Use `--query location --output tsv` to select one
+field from a structured command result. The explain command is offline and
+writes Markdown only to the explicit `--markdown-file` path; its metadata
+remains available to Azure CLI output and query options.
+
 ## How do I run the integrations?
 
 The GitHub action requires a local `extension-wheel` path and plan path. Set
