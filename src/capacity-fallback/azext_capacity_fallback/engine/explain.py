@@ -89,10 +89,14 @@ def _zone_label(zones: object) -> str:
     return "Regional"
 
 
+def _recorded_zone_label(value: object, label: str) -> str:
+    zones = _array(value, label)
+    return ", ".join(str(zone) for zone in zones) if zones else "regional"
+
+
 def _placement_label(placement: object) -> str:
     details = _mapping(placement, "placement")
-    zones = _array(details.get("zones"), "placement zones")
-    zone_label = ", ".join(str(zone) for zone in zones) if zones else "regional"
+    zone_label = _recorded_zone_label(details.get("zones"), "placement zones")
     return (
         f"Region `{escape_markdown(details.get('region', ''))}`, "
         f"size `{escape_markdown(details.get('size', ''))}`, "
@@ -144,8 +148,10 @@ def render_decision_markdown(decision: Mapping[str, object]) -> str:
     if attempts:
         for attempt_value in attempts:
             attempt = _mapping(attempt_value, "attempt")
-            zones = _array(attempt.get("zones", []), "attempt zones")
-            zone_text = ", ".join(str(zone) for zone in zones) if zones else "regional"
+            zone_text = (
+                _recorded_zone_label(attempt["zones"], "attempt zones")
+                if "zones" in attempt else "not recorded"
+            )
             reason = attempt.get("errorCode") or attempt.get("reason") or ""
             lines.append(
                 f"| {escape_markdown(attempt.get('n', ''))} "

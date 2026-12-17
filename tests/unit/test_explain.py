@@ -90,6 +90,26 @@ class ExplainRenderingTests(unittest.TestCase):
         self.assertEqual(report.count("| 1 | deploy | region\\-a"), 1)
         self.assertEqual(report.count("| 2 | deploy | region\\-b"), 1)
 
+    def test_report_distinguishes_unrecorded_zones_from_regional_and_zonal_placements(self):
+        log = decision_log()
+        rejected = {
+            "n": 1,
+            "region": "region-c",
+            "size": "size-a",
+            "phase": "preflight",
+            "result": "rejected",
+            "reason": "ZONES_INSUFFICIENT",
+        }
+        log["attempts"] = [rejected, *(
+            {**attempt, "n": attempt["n"] + 1} for attempt in log["attempts"]
+        )]
+
+        report = render_decision_markdown(log)
+
+        self.assertIn(r"| 1 | preflight | region\-c | size\-a | not recorded | rejected |", report)
+        self.assertIn(r"| 2 | deploy | region\-a | size\-a | 1, 2 | failed |", report)
+        self.assertIn(r"| 3 | deploy | region\-b | size\-b | regional | succeeded |", report)
+
 
 class ExplainFileTests(unittest.TestCase):
     def test_deployed_blocked_and_exhausted_logs_write_reports_and_metadata(self):

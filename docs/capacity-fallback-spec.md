@@ -379,6 +379,9 @@ template file; this syntax requires Bicep CLI 0.31.0 or later. See Microsoft's
 
 Renders a decision log as Markdown (for PR comments, job summaries, or attaching to a quota/escalation request). Use an explicit `--markdown-file <path>` destination that does not identify the input decision log, even through a symlink or hard link. Return structured report metadata through normal Azure CLI output so Markdown does not conflict with `--output`/`--query`. This command is offline and must not require Azure login.
 
+In the report's attempts table, an omitted `zones` field means no zone set
+was recorded. Only an explicit empty `zones` array is shown as `regional`.
+
 ### 9.3 Escalation draft (optional, `--emit-request-draft`)
 
 When outcome is `exhausted` or blocked by quota, generate `azcap-request-draft.md` pre-filled with: service type, region(s) + reason placeholder, zone need, ranked sizes, quantity and vCPUs, alternatives tried with results, error codes, quota position, and placeholders for business impact, dates and support request numbers. This is a draft for a human; the tool never files anything.
