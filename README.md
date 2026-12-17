@@ -29,6 +29,9 @@ index.
 - The GitHub composite action installs an explicitly selected local wheel,
   runs preflight or deploy, and exposes `location`, `vmSize`, `zones` (JSON),
   and `outcome` outputs. Its deploy `command` input is a JSON argument array.
+- The [Azure DevOps step template](templates/azdo/azcap-steps.yml) accepts the
+  same local wheel, plan, mode, and command inputs; its named step exposes
+  `location`, `vmSize`, `zones` (JSON), and `outcome` output variables.
 - Thin placement examples are available for
   [Bicep](examples/bicep/README.md), [Terraform](examples/terraform/README.md),
   and an [Azure Developer CLI preprovision hook](examples/azd/README.md).
@@ -83,11 +86,11 @@ meanings.
   validation.
 - On-demand Capacity Reservation (ODCR) probes are not implemented. They are
   not part of pre-flight, and `odcr.probe: true` fails plan validation.
-- The Azure DevOps step template is not implemented yet. The GitHub Action
-  requires Azure CLI, Python, a compatible local wheel, and caller-managed
-  authentication; it does not change the extension index or perform OIDC
-  login. The Bicep, Terraform, and AZD examples demonstrate placement
-  handoffs; the IaC examples do not provision a VM or other Azure resources.
+- The GitHub Action and Azure DevOps template require Azure CLI, Python, a
+  compatible local wheel, and caller-managed authentication; neither changes
+  the extension index or performs login. The Bicep, Terraform, and AZD
+  examples demonstrate placement handoffs; the IaC examples do not provision
+  a VM or other Azure resources.
 - The decision-log format is provisional pending review. Sandbox validation,
   release readiness, and extension-index publication are outstanding.
 
@@ -116,11 +119,11 @@ does not change the caller's extension index.
 The implementation follows the [specification](docs/capacity-fallback-spec.md)
 and [task plan](docs/implementation-plan/plan.md): a native Azure CLI command
 layer over a pure Python planning and fallback engine, with Azure access behind
-`IAzureCapacityProvider`. Remaining work includes the Azure DevOps template,
-CI coverage for integrations, broader acceptance and sandbox tests, complete
-operator documentation, and release preparation. Cleanup and ODCR probes are
-deferred for v1; open decisions are tracked in the plan and must not be silently
-treated as requirements.
+`IAzureCapacityProvider`. Remaining work includes CI coverage for integrations,
+broader acceptance and sandbox tests, complete operator documentation, and
+release preparation. Cleanup and ODCR probes are deferred for v1; open
+decisions are tracked in the plan and must not be silently treated as
+requirements.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and
 [repository instructions](.github/copilot-instructions.md) before contributing.

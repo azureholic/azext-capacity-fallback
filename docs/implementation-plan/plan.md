@@ -238,7 +238,7 @@ against MockProvider in CI, and require the caller to handle authentication.
 **Requirements:** REQ-019, REQ-025.
 
 - [x] T023 [US3] [Plan:4.1] Add `action.yml` with plan/mode/command inputs and location/vmSize/zones/outcome outputs; require an explicitly selected wheel/version without changing the caller's index, invoke `az capacity-fallback` through safe argument boundaries, propagate failures, emit a redacted one-line summary, and keep OIDC login outside the action. Depends: T020. Verified with embedded-script syntax validation and a mocked CLI smoke check for argument boundaries and outputs.
-- [ ] T024 [US3] [Plan:4.1] Add the canonical `templates/azdo/azcap-steps.yml` step template; preserve inputs/outputs, explicit extension wheel/version prerequisites, escaping, exit semantics, and caller authentication without requiring a PowerShell core or changing the extension index. Do not add a root-level forwarding alias. Depends: T020.
+- [x] T024 [US3] [Plan:4.1] Add the canonical `templates/azdo/azcap-steps.yml` step template; preserve inputs/outputs, explicit extension wheel/version prerequisites, escaping, exit semantics, and caller authentication without requiring a PowerShell core or changing the extension index. Do not add a root-level forwarding alias. Depends: T020. Verified with embedded-script syntax validation and a mocked CLI smoke check for argument boundaries and escaped output variables.
 
 #### 4.2 Bicep and Terraform examples
 
