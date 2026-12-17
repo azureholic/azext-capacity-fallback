@@ -101,8 +101,8 @@ is performed by ordinary tests or examples.
 ## Development and installation
 
 The extension declares Azure CLI core 2.94.1 or later and Python 3.11 or later.
-The CI matrix covers Python 3.11–3.14 on Linux, macOS, and Windows; Cloud Shell
-and later Azure CLI core versions are not separately certified.
+The CI matrix covers Python 3.11–3.14 on Linux, macOS (Intel), and Windows.
+Cloud Shell and later Azure CLI core versions are not separately certified.
 
 For development setup, focused tests, and wheel build instructions, see
 [CONTRIBUTING.md](CONTRIBUTING.md). Install a built local wheel directly:
