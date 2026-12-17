@@ -29,6 +29,23 @@ deployment command.
   IDs required by your actual resources. Do not guess or reuse them across
   regions.
 
+For deploy-wrapper mode, map the generated Terraform parameter names and use
+the auto-loaded filename:
+
+```yaml
+parameterMap:
+  location: location
+  vmSize: vm_size
+  zones: availability_zones
+outputs:
+  paramsFile: terraform.auto.tfvars.json
+regionOverrides:
+  "<allowed-region-1>":
+    resourceGroup: "<existing-resource-group-in-region-1>"
+  "<allowed-region-2>":
+    resourceGroup: "<existing-resource-group-in-region-2>"
+```
+
 ## Read-only Terraform preflight
 
 Set `plan_path` to the plan file and `python_executable` to `python` on Windows
@@ -65,8 +82,10 @@ az capacity-fallback deploy --plan <plan.yaml> --params-file-mode -- terraform a
 
 The extension performs preflight and fallback before invoking the wrapped
 command. Do not use the external data source and deploy wrapper together for
-the same run: each performs its own preflight. The example has no Azure
-resources, so `terraform apply` here would not provision infrastructure.
+the same run: each performs its own preflight. Remove the example's
+`data.external.placement` block from the Terraform root module used by the
+deploy wrapper. The example has no Azure resources, so `terraform apply` here
+would not provision infrastructure.
 
 Preflight confirms access and quota, not live free capacity. Only deployment
 or a separately authorized capacity reservation proves capacity.

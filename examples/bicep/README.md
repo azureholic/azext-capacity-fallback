@@ -25,6 +25,10 @@ For example, the relevant plan fields can be configured as:
 ```yaml
 outputs:
   paramsFile: .capacity-fallback/placement.bicepparam
+parameterMap:
+  location: location
+  vmSize: vmSize
+  zones: availabilityZones
 regionOverrides:
   "<allowed-region-1>":
     resourceGroup: "<existing-resource-group-in-region-1>"
