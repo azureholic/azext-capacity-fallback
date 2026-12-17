@@ -1,0 +1,172 @@
+"""Classify captured deployment failures without exposing child output."""
+
+import json
+import re
+from collections.abc import Iterator
+from dataclasses import dataclass
+from functools import lru_cache
+from importlib.resources import files
+from typing import Literal
+
+
+FailureClass = Literal["CAPACITY", "ACCESS", "QUOTA", "STOP"]
+_STOP = "STOP"
+_JSON = json.JSONDecoder()
+_JSON_START = re.compile(
+    r"(?im)^[ \t]*(?:ERROR:[ \t]*)?(?=[\[{])"
+    r"|\b(?:response(?: body)?|statusMessage)\s*[:=]\s*(?=[\[{])",
+)
+_ANSI_COLOR = re.compile(r"\x1b\[[\d;]*m")
+_TERRAFORM_BOX = re.compile(r"(?m)^\u2577[ \t]*\r?\n(.*?)^\u2575[ \t]*\r?$", re.DOTALL)
+_TERRAFORM_GUTTER = re.compile(r"(?m)^\u2502 ?")
+_TEXT_CODE = re.compile(
+    r"^(?:error:\s*)?(?:"
+    r"\((?P<cli>[A-Za-z][A-Za-z0-9_]*)\)(?:\s|$)|"
+    r"(?:error\s*code|code|status)\s*[:=]\s*[\"']?(?P<field>[A-Za-z][A-Za-z0-9_]*)\b|"
+    r"unexpected status \d{3}(?: \([^)]*\))? with error:\s*(?P<provider>[A-Za-z][A-Za-z0-9_]*):)",
+    re.IGNORECASE,
+)
+_MESSAGE_FIELD = re.compile(r"^message\s*[:=]\s*", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class DeploymentFailure:
+    """A failure class and, if recognized, its canonical Azure error code."""
+
+    category: FailureClass
+    error_code: str | None = None
+
+
+@dataclass(frozen=True)
+class _Rules:
+    codes: dict[str, DeploymentFailure]
+    wrappers: frozenset[str]
+    conditional_quota_code: str
+    quota_message: re.Pattern[str]
+
+
+@lru_cache(maxsize=1)
+def _rules() -> _Rules:
+    path = files("azext_capacity_fallback").joinpath("data", "error-classes.json")
+    table = json.loads(path.read_text(encoding="utf-8"))
+    return _Rules(
+        codes={
+            code.casefold(): DeploymentFailure(category, code)
+            for category, codes in table["classes"].items()
+            for code in codes
+        },
+        wrappers=frozenset(code.casefold() for code in table["wrappers"]),
+        conditional_quota_code=table["conditionalQuota"]["code"],
+        quota_message=re.compile(table["conditionalQuota"]["messagePattern"], re.IGNORECASE),
+    )
+
+
+def _classify_code(code: str, message: str, rules: _Rules) -> DeploymentFailure:
+    key = code.casefold()
+    if key == rules.conditional_quota_code.casefold():
+        return DeploymentFailure("QUOTA" if rules.quota_message.search(message) else _STOP,
+                                 rules.conditional_quota_code)
+    return rules.codes.get(key, DeploymentFailure(_STOP))
+
+
+def _nested_errors(value: dict[str, object], rules: _Rules) -> Iterator[DeploymentFailure]:
+    for key in ("error", "details", "innererror", "innerError", "properties", "statusMessage"):
+        child = value.get(key)
+        if key == "details" and isinstance(child, list):
+            for detail in child:
+                details = list(_structured_errors(detail, rules))
+                yield from details or [DeploymentFailure(_STOP)]
+        elif isinstance(child, (dict, list)):
+            yield from _structured_errors(child, rules)
+        elif key == "statusMessage" and isinstance(child, str):
+            yield from _output_errors(child, rules)
+
+
+def _structured_errors(value: object, rules: _Rules) -> Iterator[DeploymentFailure]:
+    if isinstance(value, list):
+        for item in value:
+            yield from _structured_errors(item, rules)
+        return
+    if not isinstance(value, dict):
+        return
+
+    if value.get("type") == "diagnostic":
+        diagnostic = value.get("diagnostic")
+        if isinstance(diagnostic, dict) and diagnostic.get("severity") == "error":
+            parts = (diagnostic.get("summary"), diagnostic.get("detail"))
+            diagnostic_text = "\n".join(part for part in parts if isinstance(part, str))
+            evidence = list(_output_errors(diagnostic_text, rules))
+            yield from evidence or [DeploymentFailure(_STOP)]
+        return
+
+    code = value.get("code")
+    message = value.get("message")
+    nested = list(_nested_errors(value, rules))
+    if isinstance(code, str):
+        if code.casefold() not in rules.wrappers:
+            yield _classify_code(code, message if isinstance(message, str) else "", rules)
+        elif not nested:
+            if isinstance(message, str):
+                nested.extend(_output_errors(message, rules))
+            if not nested:
+                yield DeploymentFailure(_STOP)
+    yield from nested
+
+
+def _text_errors(text: str, rules: _Rules) -> Iterator[DeploymentFailure]:
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        line = line.strip()
+        match = _TEXT_CODE.match(line)
+        if not match:
+            continue
+        code = match["cli"] or match["field"] or match["provider"]
+        if code.casefold() in rules.wrappers:
+            continue
+        message = line[match.end():].lstrip("\"' :")
+        if not message and index + 1 < len(lines):
+            next_line = lines[index + 1].lstrip()
+            if _MESSAGE_FIELD.match(next_line):
+                message = _MESSAGE_FIELD.sub("", next_line)
+        yield _classify_code(code, message, rules)
+
+
+def _unboxed_errors(output: str, rules: _Rules) -> Iterator[DeploymentFailure]:
+    end = 0
+    for match in _JSON_START.finditer(output):
+        start = match.end()
+        if start < end:
+            continue
+        try:
+            payload, next_end = _JSON.raw_decode(output, start)
+        except (json.JSONDecodeError, RecursionError):
+            continue
+        yield from _text_errors(output[end:start], rules)
+        yield from _structured_errors(payload, rules)
+        end = next_end
+    yield from _text_errors(output[end:], rules)
+
+
+def _output_errors(output: str, rules: _Rules) -> Iterator[DeploymentFailure]:
+    output = _ANSI_COLOR.sub("", output)
+    end = 0
+    for box in _TERRAFORM_BOX.finditer(output):
+        yield from _unboxed_errors(output[end:box.start()], rules)
+        detail = _TERRAFORM_GUTTER.sub("", box[1])
+        if detail.startswith("Error:"):
+            evidence = list(_unboxed_errors(detail, rules))
+            yield from evidence or [DeploymentFailure(_STOP)]
+        end = box.end()
+    yield from _unboxed_errors(_TERRAFORM_GUTTER.sub("", output[end:]), rules)
+
+
+def classify_failure(*, stdout: str = "", stderr: str = "") -> DeploymentFailure:
+    """Classify a failed command; an unknown or conflicting failure stops fallback."""
+    rules = _rules()
+    evidence = list(_output_errors(stderr, rules)) + list(_output_errors(stdout, rules))
+    stop = next((item for item in evidence if item.category == _STOP), None)
+    if stop is not None:
+        return stop
+    if evidence and all(item.category == evidence[0].category for item in evidence):
+        return evidence[0]
+    return DeploymentFailure(_STOP)

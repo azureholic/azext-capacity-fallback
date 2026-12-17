@@ -252,10 +252,12 @@ def build_and_check_wheel(env, temporary_root):
     check_code = (
         "import importlib.util, json; "
         "from pathlib import Path; "
+        "from azext_capacity_fallback.engine.errors import classify_failure; "
         "spec = importlib.util.find_spec('azext_capacity_fallback'); "
         "assert spec and spec.origin; "
         "package = Path(spec.origin).parent; "
         "json.loads((package / 'schema' / 'azcap.plan.schema.json').read_text(encoding='utf-8')); "
+        "assert classify_failure(stderr='Code=AllocationFailed').category == 'CAPACITY'; "
         "assert (package / 'azext_metadata.json').is_file(); "
         "print('Installed wheel resources are available outside the source tree.')"
     )
