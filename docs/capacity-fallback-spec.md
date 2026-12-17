@@ -204,7 +204,16 @@ i.e. within a region try every size first, then alternative zone combinations, a
 
 Derive `required vCPUs = instances × vCPUs(size)` from the SKU capabilities, never from a hand-maintained table.
 
-Cache SKU and usage responses per (subscription, region) for the run; one API call per region, not per candidate.
+For each run, start one SKU list and one usage list per (subscription, region),
+and one zone-mapping list per subscription, not per candidate. Follow every
+continuation page before caching or using a list for a placement decision.
+Retain restricted SKUs from all pages. If any page fails, report a provider
+failure instead of evaluating or deploying with partial data. Continuation
+requests may increase the request count in production.
+
+Public API references: [Resource SKUs list](https://learn.microsoft.com/en-us/rest/api/compute/resource-skus/list),
+[Compute usage list](https://learn.microsoft.com/en-us/rest/api/compute/usage/list?view=rest-compute-2022-03-01),
+and [subscription locations](https://learn.microsoft.com/en-us/rest/api/resources/subscriptions/list-locations?view=rest-resources-2022-12-01).
 
 ### 6.3 Zones
 
@@ -372,7 +381,7 @@ When outcome is `exhausted` or blocked by quota, generate `azcap-request-draft.m
 
 ## 13. Acceptance criteria
 
-1. `az capacity-fallback preflight` with a plan of 3 regions × 2 sizes returns a viable placement or exit 10, using ≤ 2 API calls per region (SKUs + usages) plus one zone-mapping call.
+1. `az capacity-fallback preflight` with the unpaginated fixture of 3 regions × 2 sizes returns a viable placement or exit 10, using ≤ 2 HTTP requests per region (SKUs + usages) plus one zone-mapping request. Test paginated responses separately: fetch every page before the data can be used, even when that exceeds the fixture's seven-request ceiling.
 2. Pre-flight requires only `Reader`; verified by an integration test with a Reader-only identity.
 3. Error classifier unit tests cover every row in §7.2, including nested `details[]` from both Azure CLI and Terraform azurerm output.
 4. Fallback never selects a region outside `residency.allowedRegions` (property-based test over random plans).
