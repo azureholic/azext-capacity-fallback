@@ -271,7 +271,7 @@ unless explicitly requested; unsupported/skipped probes never claim capacity.
 
 **Requirements:** REQ-015, REQ-017.
 
-- [ ] T031 [US4] [Plan:5.2] Implement `src/capacity-fallback/azext_capacity_fallback/engine/explain.py` and the `az capacity-fallback explain` handler/help in `custom.py`/`_help.py`; validate log input and write placement/reasons/mappings/outcomes/disclaimer Markdown to explicit `--markdown-file`, returning structured report metadata without Azure calls/login. Preserve privacy for logs made with identifiers enabled. Depends: T013.
+- [x] T031 [US4] [Plan:5.2] Implement `src/capacity-fallback/azext_capacity_fallback/engine/explain.py` and the `az capacity-fallback explain` handler/help in `custom.py`/`_help.py`; validate log input and write placement/reasons/mappings/outcomes/disclaimer Markdown to explicit `--markdown-file`, returning structured report metadata without Azure calls/login. Preserve privacy for logs made with identifiers enabled. Depends: T013. Verified: 2 focused Markdown rendering tests and Python syntax checks passed; schema/file/CLI acceptance coverage remains in dependent T032.
 - [ ] T032 [US4] [Plan:5.2] Add `tests/unit/test_explain.py` and `src/capacity-fallback/azext_capacity_fallback/tests/latest/test_explain.py` for deployed/blocked/exhausted logs, invalid input, privacy, Markdown escaping/stable order, and offline CLI output/query handling separate from the Markdown file. Depends: T031.
 
 #### 5.3 Human-reviewed escalation draft

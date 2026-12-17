@@ -8,6 +8,7 @@ from knack.log import get_logger
 
 from .engine.candidates import CandidateError
 from .engine.command import CommandRenderError, normalize_command
+from .engine.explain import ExplainError, ExplainOutputError, write_explanation
 from .engine.plan import PlanError, PlanReadError, load_plan
 from .engine.output import (
     DecisionOptions,
@@ -175,8 +176,15 @@ def deploy(
 
 
 def explain(cmd, log, markdown_file):  # pylint: disable=unused-argument
-    """Declare the offline report contract before its renderer is implemented."""
+    """Render a validated decision log as an offline Markdown report."""
     if not log or not markdown_file:
         logger.error("A decision log and Markdown destination are required.")
         raise SystemExit(2)
-    _unavailable("explain")
+    try:
+        return write_explanation(log, markdown_file)
+    except ExplainError as error:
+        logger.error("Invalid decision log: %s", error)
+        raise SystemExit(2) from None
+    except ExplainOutputError:
+        logger.error("Could not write the decision Markdown report.")
+        raise SystemExit(21) from None

@@ -8,6 +8,7 @@ from typing import Literal
 from uuid import uuid4
 
 from .candidates import PlacementCandidate
+from .constants import CAPACITY_DISCLAIMER
 from .parameters import render_parameter_file
 from .plan import Plan
 from .preflight import PreflightResult
@@ -15,10 +16,6 @@ from .privacy import sanitize_text, subscription_hash
 
 
 DecisionOutcome = Literal["ready", "blocked", "deployed", "exhausted", "failed"]
-_CAPACITY_DISCLAIMER = (
-    "Pre-flight confirms access and quota only. Capacity is confirmed only by deployment "
-    "or a capacity reservation."
-)
 
 
 class OutputError(OSError):
@@ -102,7 +99,7 @@ def build_decision_log(
         "attempts": _attempts(result),
         "outcome": options.outcome or result.outcome,
         "notes": [
-            _CAPACITY_DISCLAIMER,
+            CAPACITY_DISCLAIMER,
             *(sanitize_text(note) for note in options.notes),
         ],
     }

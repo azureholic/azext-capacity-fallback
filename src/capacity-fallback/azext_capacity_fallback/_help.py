@@ -32,4 +32,7 @@ long-summary: |
 helps["capacity-fallback explain"] = """
 type: command
 short-summary: Explain a capacity decision log as Markdown.
+long-summary: |
+  Validate the decision log offline, redact identifiers and secrets, and write
+  the report to --markdown-file. Return report metadata for --output/--query.
 """
