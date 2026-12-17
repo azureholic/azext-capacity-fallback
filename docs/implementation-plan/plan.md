@@ -251,7 +251,7 @@ against MockProvider in CI, and require the caller to handle authentication.
 
 **Requirements:** REQ-019, REQ-021, REQ-025.
 
-- [ ] T027 [US3] [Plan:4.3] Add `examples/azd/azure.yaml`, `examples/azd/hooks/preprovision.py`, and `examples/azd/README.md`; document explicit extension installation, use a supported azd shell invocation to launch the Python helper, run `az capacity-fallback preflight` then `azd env set AZURE_LOCATION`/`VM_SIZE`, and preserve exits. Authentication/environment selection belong to the caller; this is not an azd extension or app scaffold. Depends: T014.
+- [x] T027 [US3] [Plan:4.3] Add `examples/azd/azure.yaml`, `examples/azd/hooks/preprovision.py`, and `examples/azd/README.md`; document explicit extension installation, use a supported azd shell invocation to launch the Python helper, run `az capacity-fallback preflight` then `azd env set AZURE_LOCATION`/`VM_SIZE`, and preserve exits. Authentication/environment selection belong to the caller; this is not an azd extension or app scaffold. Depends: T014.
 - [ ] T028 [US3] [Plan:4.3] Add `tests/unit/test_integration_adapters.py` and extend `.github/workflows/ci.yml` to install the built wheel in an isolated extension directory and smoke-test the action, Azure DevOps template, and azd hook with MockProvider, asserting outputs/summaries/quoting/failures without login or implicit index changes. Depends: T023, T024, T026, T027.
 
 ### M5 - Optional probes and reporting utilities
