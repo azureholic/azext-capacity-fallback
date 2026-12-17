@@ -210,7 +210,7 @@ specified exit code, bounded retries, redacted output, and safe ownership handli
 
 **Requirements:** REQ-010, REQ-013, REQ-015, REQ-026.
 
-- [ ] T017 [US2] [Plan:3.2] Implement `src/capacity-fallback/azext_capacity_fallback/engine/command.py` for location, vmSize, comma/JSON zones, `{{region.<key>}}`, parameterMap, and `--params-file-mode`; reject missing values and never infer region-specific resource groups/dependencies. Register the wrapped argument remainder after `--` in `src/capacity-fallback/azext_capacity_fallback/_params.py`. Depends: T004, T013.
+- [x] T017 [US2] [Plan:3.2] Implement `src/capacity-fallback/azext_capacity_fallback/engine/command.py` for location, vmSize, comma/JSON zones, `{{region.<key>}}`, parameterMap, and `--params-file-mode`; reject missing values and never infer region-specific resource groups/dependencies. Register the wrapped argument remainder after `--` in `src/capacity-fallback/azext_capacity_fallback/_params.py`. Depends: T004, T013. Verified: 4 focused unittest cases on the Azure CLI bundled Python runtime; Python syntax check passed.
 - [ ] T018 [US2] [Plan:3.2] Add the subprocess boundary in `src/capacity-fallback/azext_capacity_fallback/engine/command.py` and `tests/unit/test_command_runner.py`; test actual CLI remainder/quoting, no implicit shell evaluation, captured exit/stdout/stderr, redacted diagnostics separate from structured stdout, empty zones, overrides, and parameter-file mode using harmless local commands only. Depends: T017.
 
 #### 3.3 Bounded fallback state machine

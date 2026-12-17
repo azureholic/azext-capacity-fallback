@@ -4,10 +4,10 @@ metadata:
   last_updated: "2026-12-17"
 summary:
   total_tasks: 41
-  completed_tasks: 17
+  completed_tasks: 18
   in_progress_tasks: 0
-  pending_tasks: 24
-  completion_percentage: 41.5
+  pending_tasks: 23
+  completion_percentage: 43.9
 tasks:
   - task_id: T000
     description: "Build and verify the development wheel scaffold"
@@ -346,6 +346,30 @@ tasks:
     upstream_trace:
       plan_item: "2.4"
       requirements: ["REQ-006", "REQ-009", "REQ-010", "REQ-015", "REQ-026"]
+  - task_id: T017
+    description: "Render safe placement-aware deployment command arguments"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/command.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_params.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_help.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/custom.py"
+        - file: "tests/unit/test_command_render.py"
+        - file: "tests/unit/test_cli_handlers.py"
+        - file: "docs/capacity-fallback-spec.md"
+        - file: "docs/implementation-plan/plan.md"
+    verification:
+      test_results:
+        command: "Azure CLI bundled Python 3.14 unittest discovery for test_command_render.py"
+        passed: 4
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Python syntax checks passed. The full offline suite could not run because the system Python lacks Azure CLI dependencies and package installation was blocked by network DNS failure."
+    upstream_trace:
+      plan_item: "3.2"
+      requirements: ["REQ-010", "REQ-013", "REQ-015", "REQ-026"]
 pending_tasks:
 untracked_changes: []
 validation:
@@ -353,4 +377,5 @@ validation:
   errors: []
   warnings:
     - "Deployment execution and deploy-attempt decision logging remain unavailable until their implementation tasks are complete."
+    - "The full offline suite could not run in this environment because required Python packages were absent and the configured package feed could not resolve."
   blocking_issues: []

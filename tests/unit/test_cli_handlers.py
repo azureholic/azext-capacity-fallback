@@ -65,10 +65,18 @@ class CliHandlerTests(TestCase):
 
     def test_valid_preflight_and_deploy_report_not_implemented_as_exit_twenty_one(self):
         path = self.plan_path(valid_plan())
-        for handler in (preflight, deploy):
-            with self.subTest(handler=handler.__name__), self.assertRaises(SystemExit) as raised:
-                handler(None, path)
-            self.assertEqual(raised.exception.code, 21)
+        with self.assertRaises(SystemExit) as raised:
+            preflight(None, path)
+        self.assertEqual(raised.exception.code, 21)
+        with self.assertRaises(SystemExit) as raised:
+            deploy(None, path, command=["echo", "deployment"])
+        self.assertEqual(raised.exception.code, 21)
+
+    def test_deploy_requires_wrapped_command(self):
+        path = self.plan_path(valid_plan())
+        with self.assertRaises(SystemExit) as raised:
+            deploy(None, path)
+        self.assertEqual(raised.exception.code, 2)
 
     def test_explicit_subscription_conflict_is_exit_two(self):
         path = self.plan_path(valid_plan())

@@ -23,6 +23,10 @@ long-summary: |
 helps["capacity-fallback deploy"] = """
 type: command
 short-summary: Run a deployment command with bounded placement fallback.
+long-summary: |
+  Supply the wrapped command after '--'. Arguments are passed without shell
+  evaluation. Use --params-file-mode with {{paramsFile}} to reference the
+  generated parameters file instead of inline placement placeholders.
 """
 
 helps["capacity-fallback explain"] = """

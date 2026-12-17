@@ -1,0 +1,117 @@
+"""Safe argument-list rendering for user-supplied deployment commands."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .candidates import PlacementCandidate
+    from .plan import Plan
+
+
+_PLACEHOLDER = re.compile(r"\{\{([^{}]+)\}\}")
+_PLACEMENT_PLACEHOLDERS = {"location", "vmSize", "zones", "zones:json"}
+_PARAMETER_KEYS = {"location", "vmSize", "zones"}
+
+
+class CommandRenderError(ValueError):
+    """A command template references unavailable or unsupported values."""
+
+
+def _format_override(value: object) -> str:
+    if isinstance(value, str):
+        return value
+    if value is None or isinstance(value, (bool, int, float, list, dict)):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    raise CommandRenderError("A region override is not JSON-compatible.")
+
+
+def _parameter_name(plan: Plan, key: str) -> str:
+    if key not in _PARAMETER_KEYS:
+        raise CommandRenderError("A command template uses an unknown parameter mapping.")
+    parameter_map = plan.get("parameterMap", {})
+    return parameter_map.get(key, key)
+
+
+def _replacement(
+    placeholder: str,
+    plan: Plan,
+    candidate: PlacementCandidate,
+    *,
+    params_file_mode: bool,
+) -> str:
+    zones = candidate.zones or ()
+    if placeholder == "location":
+        return candidate.region
+    if placeholder == "vmSize":
+        return candidate.size
+    if placeholder == "zones":
+        return ",".join(str(zone) for zone in zones)
+    if placeholder == "zones:json":
+        return json.dumps(list(zones), separators=(",", ":"))
+    if placeholder.startswith("region."):
+        key = placeholder[len("region."):]
+        overrides = plan.get("regionOverrides", {}).get(candidate.region, {})
+        if not isinstance(overrides, Mapping) or key not in overrides:
+            raise CommandRenderError("A referenced regional override is missing.")
+        return _format_override(overrides[key])
+    if placeholder.startswith("parameter."):
+        return _parameter_name(plan, placeholder[len("parameter."):])
+    if placeholder == "paramsFile":
+        if not params_file_mode:
+            raise CommandRenderError("{{paramsFile}} requires --params-file-mode.")
+        path = plan.get("outputs", {}).get("paramsFile")
+        if not isinstance(path, str) or not path:
+            raise CommandRenderError("--params-file-mode requires outputs.paramsFile in the plan.")
+        return path
+    raise CommandRenderError("A command template contains an unsupported placeholder.")
+
+
+def render_command(
+    command: Sequence[str],
+    plan: Plan,
+    candidate: PlacementCandidate,
+    *,
+    params_file_mode: bool = False,
+) -> tuple[str, ...]:
+    """Substitute supported values while preserving each command argument boundary."""
+    if (
+        not command
+        or isinstance(command, str)
+        or not isinstance(command[0], str)
+        or not command[0]
+    ):
+        raise CommandRenderError("A non-empty deployment command is required after '--'.")
+    if not all(isinstance(argument, str) for argument in command):
+        raise CommandRenderError("A non-empty deployment command is required after '--'.")
+    if candidate.region not in plan["regions"] or candidate.region not in plan["residency"]["allowedRegions"]:
+        raise CommandRenderError("The selected command region is outside the plan's allowed placement.")
+    if candidate.size not in plan["sizes"]:
+        raise CommandRenderError("The selected command VM size is outside the plan.")
+    if candidate.zones is None:
+        raise CommandRenderError("Cannot render a command for an infeasible zone placement.")
+    if params_file_mode:
+        params_file = plan.get("outputs", {}).get("paramsFile")
+        if not isinstance(params_file, str) or not params_file:
+            raise CommandRenderError("--params-file-mode requires outputs.paramsFile in the plan.")
+
+    def replace_match(match: re.Match[str]) -> str:
+        value = _replacement(
+            match.group(1),
+            plan,
+            candidate,
+            params_file_mode=params_file_mode,
+        )
+        if params_file_mode and match.group(1) in _PLACEMENT_PLACEHOLDERS:
+            raise CommandRenderError(
+                "Placement placeholders cannot be combined with --params-file-mode."
+            )
+        return value
+
+    rendered = tuple(_PLACEHOLDER.sub(replace_match, argument) for argument in command)
+    if any("{{" in argument or "}}" in argument for argument in rendered):
+        raise CommandRenderError("A command template contains an incomplete placeholder.")
+    return rendered

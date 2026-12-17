@@ -1,5 +1,7 @@
 """Azure CLI argument registration."""
 
+import argparse
+
 
 def load_arguments(loader):
     """Register arguments needed by the initial command contracts."""
@@ -28,6 +30,18 @@ def load_arguments(loader):
         context.argument(
             "plan", options_list=["--plan"], type=str, required=True,
             help="Path to a YAML or JSON capacity plan.",
+        )
+        context.argument(
+            "params_file_mode",
+            options_list=["--params-file-mode"],
+            action="store_true",
+            help=(
+                "Use the plan's generated parameter file instead of inline placement placeholders."
+            ),
+        )
+        context.argument(
+            "command", options_list=["command"], nargs=argparse.REMAINDER,
+            help="Wrapped deployment command and arguments after '--'.",
         )
 
     with loader.argument_context("capacity-fallback explain") as context:

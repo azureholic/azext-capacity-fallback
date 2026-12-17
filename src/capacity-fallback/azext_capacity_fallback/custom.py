@@ -156,9 +156,18 @@ def preflight(cmd, plan, subscription=None, include_identifiers=False):
     }
 
 
-def deploy(cmd, plan, subscription=None):  # pylint: disable=unused-argument
-    """Validate a plan before the deployment runner is implemented."""
+def deploy(
+    cmd,
+    plan,
+    subscription=None,
+    params_file_mode=False,
+    command=None,
+):  # pylint: disable=unused-argument
+    """Validate deployment command arguments before the runner is implemented."""
     _validate_plan(plan, subscription)
+    if not command:
+        logger.error("A wrapped deployment command is required after '--'.")
+        raise SystemExit(2)
     _unavailable("deploy")
 
 

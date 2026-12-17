@@ -256,6 +256,14 @@ az capacity-fallback deploy --plan azcap.plan.yaml -- \
 
 Placeholder formats: `{{zones}}` (comma list), `{{zones:json}}` (JSON array), empty list when regional. Alternative to placeholders: `--params-file-mode` writes `paramsFile` and the wrapped command reads it (Bicep `.bicepparam`/ARM parameters JSON and Terraform `.auto.tfvars.json` writers both required).
 
+`{{parameter.location}}`, `{{parameter.vmSize}}`, and `{{parameter.zones}}`
+resolve to the configured `parameterMap` names (or the corresponding default
+names). They can be used as argument values alongside the placement placeholders.
+`{{paramsFile}}` resolves to `outputs.paramsFile` only with
+`--params-file-mode`; that mode cannot be combined with inline placement
+placeholders. All substitutions preserve argument boundaries and are passed
+without shell evaluation.
+
 Register and test the wrapped argument remainder after `--` through Azure CLI's parser. Preserve argument boundaries without implicit shell evaluation. Capture subprocess output for classification and redacted diagnostics; do not stream raw child output into structured CLI stdout.
 
 ### 7.1 Algorithm
