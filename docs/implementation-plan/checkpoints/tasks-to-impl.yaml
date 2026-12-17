@@ -4,10 +4,10 @@ metadata:
   last_updated: "2026-12-17"
 summary:
   total_tasks: 41
-  completed_tasks: 22
+  completed_tasks: 23
   in_progress_tasks: 0
-  pending_tasks: 19
-  completion_percentage: 53.7
+  pending_tasks: 18
+  completion_percentage: 56.1
 tasks:
   - task_id: T000
     description: "Build and verify the development wheel scaffold"
@@ -457,6 +457,34 @@ tasks:
     upstream_trace:
       plan_item: "4.3"
       requirements: ["REQ-019", "REQ-021", "REQ-025"]
+  - task_id: T019
+    description: "Implement bounded fallback runner and deploy CLI wiring"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "docs/capacity-fallback-spec.md"
+        - file: "docs/implementation-plan/plan.md"
+        - file: "docs/reason-codes.md"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_help.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_params.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/custom.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/output.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/preflight.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/runner.py"
+        - file: "tests/unit/test_cli_handlers.py"
+        - file: "tests/unit/test_fallback_runner.py"
+    verification:
+      build_passed: true
+      test_results:
+        command: "Azure CLI bundled Python 3.14.10 focused fallback runner and CLI-boundary unittests"
+        passed: 12
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Built the extension wheel; verified retry/backoff, global attempt budget, ACCESS and quota suppression, STOP handling, skip-preflight residency, and CLI exit codes 0/10/11/20. No Azure operations were run."
+    upstream_trace:
+      plan_item: "3.3"
+      requirements: ["REQ-007", "REQ-012", "REQ-013"]
 pending_tasks:
 untracked_changes: []
 validation:

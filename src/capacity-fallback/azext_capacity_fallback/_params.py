@@ -40,6 +40,21 @@ def load_arguments(loader):
             ),
         )
         context.argument(
+            "skip_preflight",
+            options_list=["--skip-preflight"],
+            action="store_true",
+            help=(
+                "Skip access, quota, and zone checks; residency is still enforced. "
+                "Zone mode 'any' requires pre-flight."
+            ),
+        )
+        context.argument(
+            "include_identifiers",
+            options_list=["--include-identifiers"],
+            action="store_true",
+            help="Include subscription and workload identifiers in the private decision log.",
+        )
+        context.argument(
             "command", options_list=["command"], nargs=argparse.REMAINDER,
             help="Wrapped deployment command and arguments after '--'.",
         )

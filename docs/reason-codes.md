@@ -36,6 +36,14 @@ provided the candidate passes the quota limit itself. A quota/access/zone
 success is not evidence of live capacity; only deployment or an explicitly
 authorized capacity reservation can establish that.
 
+## Deployment runner skip reasons
+
+| Reason | Meaning |
+|---|---|
+| `ACCESS_SUPPRESSED` | After an `ACCESS` deployment failure, later candidates for the same size and region were skipped. |
+| `QUOTA_FAMILY_REGION_SUPPRESSED` | After a `QUOTA` deployment failure, later candidates in the same VM family and region were skipped. |
+| `ATTEMPT_BUDGET_EXHAUSTED` | The global deployment attempt budget prevented this candidate from being attempted. |
+
 References: Microsoft Learn's [VM allocation failures](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/windows/allocation-failure),
 [AKS allocation failures](https://learn.microsoft.com/en-us/troubleshoot/azure/azure-kubernetes/error-codes/zonalallocation-allocationfailed-error),
 [SKU availability](https://learn.microsoft.com/en-us/azure/azure-resource-manager/troubleshooting/error-sku-not-available),

@@ -1,7 +1,7 @@
 """Pure access, quota and zone evaluation for a capacity plan."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from ..providers.interface import IAzureCapacityProvider, ZoneMappingRecord
@@ -69,6 +69,7 @@ class PreflightResult:
     zone_mappings: Mapping[str, Sequence[ZoneMappingRecord]]
     warnings: tuple[QuotaWarning, ...]
     blocker_summary: Mapping[Blocker, int]
+    vm_families: Mapping[tuple[str, str], str] = field(default_factory=dict)
 
     @property
     def chosen(self) -> PlacementCandidate | None:
@@ -457,6 +458,12 @@ def evaluate_preflight(
         quota_by_region,
         zone_mappings,
     )
+    vm_families = {
+        (region, size): family
+        for region, skus in sku_by_region.items()
+        for size, sku in skus.items()
+        if isinstance((family := sku.get("family")), str) and family
+    }
     return PreflightResult(
         viable=tuple(viable),
         rejected=tuple(rejected),
@@ -464,4 +471,5 @@ def evaluate_preflight(
         zone_mappings=zone_mappings,
         warnings=tuple(warnings),
         blocker_summary=_blocker_summary(rejected),
+        vm_families=vm_families,
     )

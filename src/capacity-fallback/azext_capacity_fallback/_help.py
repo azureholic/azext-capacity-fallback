@@ -27,6 +27,10 @@ long-summary: |
   Supply the wrapped command after '--'. Arguments are passed without shell
   evaluation. Use --params-file-mode with {{paramsFile}} to reference the
   generated parameters file instead of inline placement placeholders.
+  --skip-preflight still enforces residency and requires zones.mode 'none' or
+  'explicit'; zone mode 'any' requires discovery. Decision logs redact
+  identifiers unless --include-identifiers is supplied; secrets are always
+  redacted.
 """
 
 helps["capacity-fallback explain"] = """

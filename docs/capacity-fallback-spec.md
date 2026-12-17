@@ -268,7 +268,7 @@ Register and test the wrapped argument remainder after `--` through Azure CLI's 
 
 ### 7.1 Algorithm
 
-1. Run pre-flight (unless `--skip-preflight`) to get the filtered candidate list (only candidates passing C1–C3, in order).
+1. Run pre-flight (unless `--skip-preflight`) to get the filtered candidate list (only candidates passing C1–C3, in order). When pre-flight is skipped, only `zones.mode: none` or `explicit` can be expanded without discovery; enforce the residency allowlist before running any command. Since VM family data is unavailable in this mode, a quota failure suppresses the rest of that region and fallback may continue only in another allowed region.
 2. For each candidate, up to `attempts.maxTotal`:
    1. Render the command; run it; capture exit code, stdout, stderr.
    2. On success → write decision log (`outcome: deployed`), exit 0.
@@ -450,7 +450,7 @@ Each milestone = one PR with tests; no PR merges without passing CI.
 ## 16. Open questions
 
 1. **Resolved by v0.2 direction:** ship a native Python Azure CLI extension, not a PowerShell module. A standalone executable or additional runtime is outside v1.
-2. Should `quota` failures trigger fallback to another region by default, or stop and push for a quota request (more aligned with "keep subscriptions that hold quota")? Proposed default: fallback allowed, but always emit the request draft.
+2. **Resolved for v1:** quota failures allow fallback only to a candidate in a different VM family or region; candidates with the same family and region are skipped. This adopts the proposed fallback default and does not add a per-plan policy field. Request drafts are created only when `--emit-request-draft` is explicitly supplied; they are never filed.
 3. **Licence resolved:** [MIT](../LICENSE). Repository home and any future proposal for the Azure GitHub org remain open decisions.
 4. Should the decision log format be aligned with the capacity-signals file used by the partner capacity heatmap, so failed attempts can feed the capacity impact log directly? Needs the heatmap schema owner's input.
 5. VMSS Flexible orchestration with mixed sizes (instance mix) as an alternative to size fallback — include as a plan option in v2?

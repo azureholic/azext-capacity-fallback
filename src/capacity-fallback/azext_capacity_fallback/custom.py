@@ -1,4 +1,4 @@
-"""CLI boundary handlers for commands under active development."""
+"""CLI boundary handlers for capacity-fallback commands."""
 
 from collections.abc import Mapping
 
@@ -7,7 +7,11 @@ from knack.util import CLIError
 from knack.log import get_logger
 
 from .engine.candidates import CandidateError
-from .engine.command import CommandRenderError, normalize_command
+from .engine.command import (
+    CommandExecutionError,
+    CommandRenderError,
+    normalize_command,
+)
 from .engine.explain import ExplainError, ExplainOutputError, write_explanation
 from .engine.plan import PlanError, PlanReadError, load_plan
 from .engine.output import (
@@ -19,6 +23,7 @@ from .engine.output import (
 )
 from .engine.parameters import ParameterFormatError
 from .engine.preflight import PreflightError, evaluate_preflight
+from .engine.runner import run_deployment
 from .providers.az_cli import AzCliProvider, ProviderError
 
 logger = get_logger(__name__)
@@ -88,13 +93,26 @@ def _write_preflight_outputs(capacity_plan, subscription_id, result, include_ide
         raise SystemExit(21) from None
 
 
-def _unavailable(command):
-    logger.error(
-        "The %s command is registered for help and validation; its capacity provider "
-        "and execution are not implemented yet.",
-        command,
-    )
-    raise SystemExit(21)
+def _write_deploy_outputs(capacity_plan, subscription_id, result, include_identifiers):
+    try:
+        decision = build_decision_log(
+            capacity_plan,
+            subscription_id,
+            result.preflight,
+            DecisionOptions(
+                include_identifiers=include_identifiers,
+                outcome=result.outcome,
+                chosen=result.chosen,
+                notes=result.notes,
+                deployment_attempts=result.attempts,
+            ),
+        )
+        decision_path = capacity_plan.get("outputs", {}).get("decisionLog")
+        if decision_path:
+            write_decision_log(decision_path, decision)
+    except OutputError:
+        logger.error("Could not write a requested capacity-fallback output file.")
+        raise SystemExit(21) from None
 
 
 # Azure CLI injects `cmd` into custom command handlers as part of this signature.
@@ -163,16 +181,124 @@ def deploy(
     plan,
     subscription=None,
     params_file_mode=False,
+    skip_preflight=False,
+    include_identifiers=False,
     command=None,
-):  # pylint: disable=unused-argument
-    """Validate deployment command arguments before the runner is implemented."""
-    _validate_plan(plan, subscription)
+):
+    """Run a wrapped deployment command with bounded, residency-safe fallback."""
+    explicit_subscription = _explicit_subscription_id(cmd, subscription)
+    capacity_plan = _validate_plan(plan, explicit_subscription)
     try:
         normalize_command(command)
     except CommandRenderError as error:
         logger.error("Invalid wrapped deployment command: %s", error)
-        raise SystemExit(2)
-    _unavailable("deploy")
+        raise SystemExit(2) from None
+
+    cli_ctx = getattr(cmd, "cli_ctx", None)
+    if cli_ctx is None:
+        logger.error("Azure CLI context is required for deployment.")
+        raise SystemExit(21)
+    target_subscription = (
+        capacity_plan.get("subscriptionId")
+        or explicit_subscription
+        or _active_subscription_id(cli_ctx)
+    )
+    try:
+        result = run_deployment(
+            capacity_plan,
+            command,
+            provider=None if skip_preflight else AzCliProvider(cli_ctx),
+            subscription_id=target_subscription,
+            skip_preflight=skip_preflight,
+            params_file_mode=params_file_mode,
+        )
+    except CommandRenderError as error:
+        logger.error("Invalid deployment command: %s", error)
+        raise SystemExit(2) from None
+    except CandidateError as error:
+        logger.error("Invalid deployment placement: %s", error)
+        raise SystemExit(2) from None
+    except ParameterFormatError:
+        logger.error("The plan's parameter-file configuration cannot be rendered.")
+        raise SystemExit(2) from None
+    except OutputError:
+        logger.error("Could not write a requested capacity-fallback output file.")
+        raise SystemExit(21) from None
+    except (CommandExecutionError, PreflightError, ProviderError):
+        logger.error("Deployment pre-flight or execution failed; no placement was selected.")
+        raise SystemExit(21) from None
+
+    _write_deploy_outputs(
+        capacity_plan,
+        target_subscription,
+        result,
+        include_identifiers,
+    )
+    if skip_preflight:
+        logger.warning(
+            "Pre-flight was skipped; access, quota, and zone feasibility were not checked."
+        )
+    else:
+        logger.warning(_PREFLIGHT_DISCLAIMER)
+
+    if result.outcome == "blocked":
+        blockers = result.preflight.blocker_summary
+        logger.error(
+            "No viable placement passed pre-flight (access=%d, quota=%d, zones=%d).",
+            blockers["access"],
+            blockers["quota"],
+            blockers["zones"],
+        )
+        raise SystemExit(10)
+    if result.outcome == "failed":
+        failure = result.failure
+        error_code = (
+            failure.error_code or failure.category
+            if failure is not None
+            else "STOP"
+        )
+        diagnostic = (
+            result.last_command_result.redacted_diagnostics(
+                include_identifiers=include_identifiers
+            )
+            if result.last_command_result is not None
+            else ""
+        )
+        logger.error(
+            "Wrapped deployment stopped on a non-fallback error (%s).%s",
+            error_code,
+            f"\n{diagnostic}" if diagnostic else "",
+        )
+        raise SystemExit(20)
+    if result.outcome == "exhausted":
+        attempt_count = sum(
+            attempt.get("result") != "rejected"
+            for attempt in result.attempts
+        )
+        diagnostic = (
+            result.last_command_result.redacted_diagnostics(
+                include_identifiers=include_identifiers
+            )
+            if result.last_command_result is not None
+            else ""
+        )
+        logger.error(
+            "Deployment exhausted after %d command attempts.%s",
+            attempt_count,
+            f"\n{diagnostic}" if diagnostic else "",
+        )
+        raise SystemExit(11)
+
+    chosen = result.chosen
+    if chosen is None:
+        logger.error("Deployment completed without a selected placement.")
+        raise SystemExit(21)
+    return {
+        "location": chosen.region,
+        "vmSize": chosen.size,
+        "zones": list(chosen.zones or ()),
+        "outcome": result.outcome,
+    }
 
 
 def explain(cmd, log, markdown_file):  # pylint: disable=unused-argument

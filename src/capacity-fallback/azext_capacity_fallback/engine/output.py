@@ -1,6 +1,7 @@
 """Decision-log creation and explicit parameter/log file writers."""
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -32,6 +33,7 @@ class DecisionOptions:
     outcome: DecisionOutcome | None = None
     chosen: PlacementCandidate | None = None
     notes: tuple[str, ...] = ()
+    deployment_attempts: tuple[Mapping[str, object], ...] = ()
 
 
 def _placement(candidate: PlacementCandidate) -> dict[str, object]:
@@ -57,7 +59,10 @@ def _zone_mappings(plan: Plan, result: PreflightResult) -> dict[str, list[dict[s
     }
 
 
-def _attempts(result: PreflightResult) -> list[dict[str, object]]:
+def _attempts(
+    result: PreflightResult,
+    deployment_attempts: tuple[Mapping[str, object], ...] = (),
+) -> list[dict[str, object]]:
     attempts: list[dict[str, object]] = []
     for number, evaluation in enumerate(result.evaluations, start=1):
         candidate = evaluation.candidate
@@ -76,6 +81,7 @@ def _attempts(result: PreflightResult) -> list[dict[str, object]]:
             if rejection.shortfall_vcpu is not None:
                 attempt["shortfallVcpu"] = rejection.shortfall_vcpu
         attempts.append(attempt)
+    attempts.extend(dict(attempt) for attempt in deployment_attempts)
     return attempts
 
 
@@ -96,7 +102,7 @@ def build_decision_log(
             "zones": dict(plan["zones"]),
         },
         "zoneMappings": _zone_mappings(plan, result),
-        "attempts": _attempts(result),
+        "attempts": _attempts(result, options.deployment_attempts),
         "outcome": options.outcome or result.outcome,
         "notes": [
             CAPACITY_DISCLAIMER,
