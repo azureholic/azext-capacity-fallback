@@ -136,7 +136,7 @@ class CommandRunnerTests(unittest.TestCase):
                 "sharedAccessSignature": "REDACT_ME_SAS",
             }),
             r"password='before\'single-suffix\\with spaces'",
-            "Connection: Protocol=https;AccountKey=REDACT_ME_KEY==;EndpointSuffix=example.test",
+            'Connection: Protocol=https;AccountKey="REDACT_ME_KEY==";EndpointSuffix=example.test',
             "URL: https://storage.example.test/container?sp=r&sig=REDACT_ME_SIG%3D&sv=example",
         ))
         result = CommandResult(1, "", output)
@@ -274,7 +274,9 @@ class CommandRunnerTests(unittest.TestCase):
         for diagnostic, expected in (
             ("password: first SYNTHETIC_SECRET_TAIL", "password: [REDACTED]"),
             ("password: first;SYNTHETIC_SECRET_TAIL", "password: [REDACTED]"),
-            ("Password=first SYNTHETIC_SECRET_TAIL;Encrypt=True", "Password=[REDACTED];Encrypt=True"),
+            ("Password=first SYNTHETIC_SECRET_TAIL;Encrypt=True", "Password=[REDACTED]"),
+            ("adminPassword=first;part=SYNTHETIC_SECRET_TAIL", "adminPassword=[REDACTED]"),
+            ("adminPassword=[1];part=SYNTHETIC_SECRET_TAIL", "adminPassword=[REDACTED]"),
         ):
             for include_identifiers in (False, True):
                 with self.subTest(diagnostic=diagnostic, include_identifiers=include_identifiers):
@@ -288,7 +290,7 @@ class CommandRunnerTests(unittest.TestCase):
         result = CommandResult(
             1,
             json.dumps({"connectionString": "Server=example.test;Pwd=SYNTHETIC_PASSWORD;Encrypt=True"}),
-            "Server=example.test;Pwd=SYNTHETIC_PASSWORD;Encrypt=True\n"
+            'Server=example.test;Pwd="SYNTHETIC_PASSWORD";Encrypt=True\n'
             "Connection String=Server=example.test;Pwd=SYNTHETIC_PASSWORD;Encrypt=True",
         )
         for include_identifiers in (False, True):
@@ -353,6 +355,33 @@ class CommandRunnerTests(unittest.TestCase):
                 stderr, stdout = result.redacted_diagnostics(include_identifiers=include_identifiers).splitlines()
                 self.assertEqual(json.loads(stderr.removeprefix("stderr: ")), {"message": "[REDACTED]"})
                 self.assertEqual(stdout, "stdout: [REDACTED]")
+
+    def test_suppresses_malformed_structured_diagnostics_in_both_identifier_modes(self):
+        for raw in (
+            'ERROR: {"sensitive": true, "value": "SYNTHETIC_SENSITIVE"',
+            'ERROR: [1, {"name":"API_KEY","value":"SYNTHETIC_KEY"}',
+        ):
+            result = CommandResult(1, raw, json.dumps({"message": raw}))
+            for include_identifiers in (False, True):
+                with self.subTest(raw=raw, include_identifiers=include_identifiers):
+                    stderr, stdout = result.redacted_diagnostics(include_identifiers=include_identifiers).splitlines()
+                    self.assertEqual(stdout, "stdout: [REDACTED]")
+                    self.assertEqual(json.loads(stderr.removeprefix("stderr: ")), {"message": "[REDACTED]"})
+
+    def test_redacts_encryption_key_fields_without_hiding_key_references(self):
+        result = CommandResult(
+            1, '{"encryptionKey":"SYNTHETIC_KEY","encryptionKeyId":"key-reference","partitionKey":"partition"}',
+            "[INFO] encryption_key: SYNTHETIC_KEY",
+        )
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                stderr, stdout = result.redacted_diagnostics(include_identifiers=include_identifiers).splitlines()
+                self.assertEqual(stderr, "stderr: [INFO] encryption_key: [REDACTED]")
+                self.assertEqual(json.loads(stdout.removeprefix("stdout: ")), {
+                    "encryptionKey": "[REDACTED]",
+                    "encryptionKeyId": "key-reference",
+                    "partitionKey": "partition",
+                })
 
     def test_redacts_storage_key_records_without_a_key_collection_field(self):
         record = {"keyName": "key1", "permissions": "Full", "value": "SYNTHETIC_STORAGE_KEY"}

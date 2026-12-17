@@ -13,7 +13,7 @@ _AUTHORIZATION_NAME = r"(?:proxy[_-]?)?authorization"
 _CONNECTION_FIELD_NAME = r"[\w-]*connection[_ -]?strings?"
 _SECRET_FIELD_NAME = (
     r"shared[_-]?access[_-]?signature|client[_-]?key[_-]?data|(?:function|system)[_-]?keys?|keys?|pwd|"
-    r"[\w-]*(?:(?:access|account|api|master|private|primary|secondary)[_-]?keys?|"
+    r"[\w-]*(?:(?:access|account|api|encryption|master|private|primary|secondary)[_-]?keys?|"
     r"credentials?|passwords?|secrets?|tokens?)"
 )
 _SECRET_KEY = re.compile(rf"(?:{_AUTHORIZATION_NAME}|{_CONNECTION_FIELD_NAME}|{_SECRET_FIELD_NAME})")
@@ -50,8 +50,7 @@ _PRIVATE_KEY_HEADER = r"-----BEGIN (?P<private_key>(?:[A-Z0-9]+ )*PRIVATE KEY(?:
 _FIELD_OR_JSON = re.compile(
     r"""(?i)(?<![\w-])(?:"""
     rf"""(?P<header>["']?{_AUTHORIZATION_NAME}["']?[ \t]*[:=][ \t]*|--{_AUTHORIZATION_NAME}{_OPTION_SEPARATOR})|"""
-    rf"""(?P<connection>["']?{_CONNECTION_FIELD_NAME}["']?\s*[:=]\s*)|"""
-    rf"""["']?(?:{_SECRET_FIELD_NAME})["']?\s*[:=]\s*|"""
+    rf"""["']?(?:{_CONNECTION_FIELD_NAME}|{_SECRET_FIELD_NAME})["']?\s*[:=]\s*|"""
     rf"""--(?:{_CONNECTION_FIELD_NAME}|{_SECRET_FIELD_NAME}){_OPTION_SEPARATOR}|"""
     rf"""(?P<identifier>(?P<yaml_name>["']?name["']?\s*:\s*)|"""
     rf"""["']?(?:{_COMMAND_IDENTIFIER_NAME})["']?\s*[:=]\s*|"""
@@ -61,8 +60,10 @@ _FIELD_OR_JSON = re.compile(
 # Unquoted authorization headers can contain a scheme and multiple credential tokens.
 _HEADER_VALUE = re.compile(r"[^ \t\r\n][^\r\n]*")
 _IDENTIFIER_VALUE = re.compile(r"(?:Bearer[ \t]+)?[^\s,;]+", re.IGNORECASE)
-_CONNECTION_VALUE = re.compile(r"[^\r\n]*?(?=;[ \t]*[A-Za-z][\w .-]*=)")
 _JSON = json.JSONDecoder(object_pairs_hook=unique_object)
+_JSON_STRUCTURE_START = re.compile(
+    r"""\{\s*(?:\\?["']|\Z)|\[\s*(?:[{\["'0-9-]|(?:true|false|null)\b|\Z)"""
+)
 _TERMINAL_STYLING = re.compile(
     r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]"
     r"|(?:\x1b\]|\x9d)[^\x07\x1b\x9c\r\n]*(?:\x07|\x1b\\|\x9c)"
@@ -95,26 +96,17 @@ def strip_terminal_styling(text: str) -> str:
 
 
 def _unquoted_value_end(text: str, offset: int, marker: re.Match[str]) -> int:
-    if marker[0].startswith("-") or marker["connection"] or _YAML_BLOCK.match(text, offset):
-        # These forms may omit reliable value boundaries.
+    if marker[0].startswith("-") or _YAML_BLOCK.match(text, offset):
         return len(text)
     if marker["header"] or marker["identifier"]:
         matcher = _HEADER_VALUE if marker["header"] else _IDENTIFIER_VALUE
         match = matcher.match(text, offset)
         return match.end() if match else offset
-    boundary = _CONNECTION_VALUE.match(text, offset) if marker[0].rstrip().endswith("=") else None
-    return boundary.end() if boundary else len(text)
+    # A semicolon or a JSON-looking prefix can be part of an unquoted credential.
+    return len(text)
 
 
 def _secret_end(text: str, offset: int, marker: re.Match[str]) -> int:
-    if text.startswith(_REDACTED, offset):
-        return offset + len(_REDACTED)
-    if text[offset:offset + 1] in ("[", "{"):
-        try:
-            return _JSON.raw_decode(text, offset)[1]
-        except json.JSONDecodeError:
-            # A malformed structured secret has no reliable closing boundary.
-            return len(text)
     quote_start = _QUOTE_START.match(text, offset)
     if quote_start:
         quoted = _QUOTED_SECRET.match(text, quote_start.end())
@@ -133,6 +125,9 @@ def _redact_fields(text: str, *, include_identifiers: bool, command_diagnostics:
             try:
                 parsed, end = _JSON.raw_decode(text, marker.start())
             except json.JSONDecodeError:
+                # Do not scan failed object/array fragments as if they were plain text.
+                if _JSON_STRUCTURE_START.match(text, marker.start()):
+                    return _REDACTED
                 continue
             safe = _sanitize_value(
                 parsed, key="", include_identifiers=include_identifiers,

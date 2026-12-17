@@ -83,7 +83,8 @@ meanings.
 - Subscription, tenant, workload, and resource identifiers are redacted or
   hashed by default. `--include-identifiers` is an explicit opt-in and never
   reveals credentials, tokens, or secrets. Diagnostics redact authorization
-  headers, URI credentials, secret command options, and secret fields such as
+  headers, URI credentials, secret command options, encryption keys, and
+  service-specific secret fields such as
   [Azure Storage key collections](https://learn.microsoft.com/en-us/rest/api/storagerp/storage-accounts/list-keys),
   [Cosmos DB master keys](https://learn.microsoft.com/en-us/rest/api/cosmos-db-resource-provider/database-accounts/list-keys),
   [Key Vault secret bundles](https://learn.microsoft.com/en-us/rest/api/keyvault/secrets/get-secret/get-secret),
@@ -97,10 +98,11 @@ meanings.
   [doubled quote escapes](https://learn.microsoft.com/en-us/sql/connect/ado-net/connection-strings#quote-values).
   Standalone PEM and OpenSSH private-key blocks are redacted in text and inside
   JSON strings, even if the closing marker is missing.
-  Terminal styling is stripped before matching secrets, and ambiguous JSON
-  diagnostics with duplicate keys are omitted.
+  Terminal styling is stripped before matching secrets. Malformed JSON-like
+  objects and arrays, including JSON with duplicate keys, are suppressed.
   When a secret's end cannot be determined, the rest of that diagnostic text
-  is omitted. Identifier redaction covers ARM scopes, quoted resource names,
+  is omitted; a semicolon does not delimit an unquoted credential. Identifier
+  redaction covers ARM scopes, quoted resource names,
   and command options such as `--resource-group`, including inside encoded
   JSON.
 - Failed-attempt cleanup is not implemented; deployments leave resources in
