@@ -76,9 +76,10 @@ meanings.
   hashed by default. `--include-identifiers` is an explicit opt-in and never
   reveals credentials, tokens, or secrets.
 - Failed-attempt cleanup is not implemented; deployments leave resources in
-  place. Do not assume partial resources are removed.
+  place. Only `onFailedAttempt: leave` is accepted; delete-mode plans fail
+  validation.
 - On-demand Capacity Reservation (ODCR) probes are not implemented. They are
-  not part of pre-flight and must not be used as an implicit capacity check.
+  not part of pre-flight, and `odcr.probe: true` fails plan validation.
 - GitHub Actions and Azure DevOps adapters are not implemented. The Bicep,
   Terraform, and AZD examples demonstrate placement handoffs; the IaC examples
   do not provision a VM or other Azure resources.

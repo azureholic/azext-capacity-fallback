@@ -107,9 +107,9 @@ through a reviewed change; never silently convert a proposal into policy.
 | D02 | Sections 16.3/16.6: repository home, publication ownership/channel; project license selected as [MIT](../../LICENSE) | T039-T040: owner approves home and any chosen publication route. Local wheel build/install is independent of index listing. Project licensing is resolved; imported MIT notices remain applicable to their respective material. |
 | D03 | Section 16.4: decision-log alignment with an external heatmap schema | T013-T014 may implement the documented v1 shape provisionally; T039 cannot freeze the public contract until alignment is accepted or explicitly deferred. Do not fetch internal schemas. |
 | D04 | Sections 6.1 and 6.3: size-specific zone sets, minimum count, and supersets-last ordering | **Resolved with owner approval (17 Dec 2026):** for `mode: any`, enumerate each size's combinations from the requested minimum count through all available unrestricted logical zones, in ascending cardinality then numeric lexicographic tuple order. Each size uses its own unrestricted zones; strict supersets therefore follow subsets. Preserve the plan's `fallbackOrder`. See spec section 6.3. |
-| D05 | Section 11 uses `templates/azcap-steps.yml`; section 12 uses `templates/azdo/azcap-steps.yml` | T024: confirm canonical deliverable and whether a forwarding compatibility template is required. |
-| D06 | Section 7.4 requires deployment-created resource evidence, but section 10 lists no deployment-operations/cleanup methods | T021-T022: agree on the minimal provider contract and trustworthy ownership evidence for supported deployment tools. Never guess cleanup targets for arbitrary commands. |
-| D07 | Section 8 leaves multi-zone probe quantity, release timing, and failure/interruption retention underspecified | T029-T030: confirm probe lifecycle and unsupported-case outcome/logging. Do not claim proof after a skipped or unsupported probe. |
+| D05 | Section 11 uses `templates/azcap-steps.yml`; section 12 uses `templates/azdo/azcap-steps.yml` | **Resolved by delegated implementation choice:** use `templates/azdo/azcap-steps.yml` as the sole canonical path, matching the repository layout; do not add a root-level forwarding alias. |
+| D06 | Section 7.4 requires deployment-created resource evidence, but section 10 lists no deployment-operations/cleanup methods | **Resolved by delegated implementation choice:** v1 is leave-only. Reject delete-mode plans; defer cleanup implementation until ownership can be proven for supported deployment tools. Never guess cleanup targets for arbitrary commands. T021-T022 are deferred. |
+| D07 | Section 8 leaves multi-zone probe quantity, release timing, and failure/interruption retention underspecified | **Resolved by delegated implementation choice:** defer ODCR probes for v1 and reject `odcr.probe: true`; no reservations or capacity claims from probes. T029-T030 are deferred. |
 | D08 | AC1's fixed request budget vs potentially paginated public API responses | **Resolved:** AC1 counts actual HTTP requests for the unpaginated three-region/two-size fixture (at most seven). In production, consume all continuation pages before caching or evaluating a list. Do not drop restricted SKUs or use partial responses. |
 | D09 | Sections 6.4, 9.1, and AC12: resolved CLI process exit contract | Exit 21 identifies provider/API, CLI infrastructure, capacity-probe, and output I/O failures. Keep input errors at 2, deployment STOP at 20, and exits 0/10/11 unchanged; unexpected errors remain nonzero and explicit. The engine does not exit the process. |
 
@@ -224,8 +224,8 @@ specified exit code, bounded retries, redacted output, and safe ownership handli
 
 **Requirements:** REQ-014.
 
-- [ ] T021 [US2] [Plan:3.4] Extend `src/capacity-fallback/azext_capacity_fallback/providers/{interface.py,az_cli.py,mock.py}` with reviewed D06 operations and add `src/capacity-fallback/azext_capacity_fallback/engine/cleanup.py`; record owned failed-attempt resources and honor leave/delete mode plus `--allow-cleanup`. Redact IDs by default; never delete groups or resources lacking ownership evidence. Depends: T007, T018, T019. Gates: D06.
-- [ ] T022 [US2] [Plan:3.4] Add `tests/unit/test_failed_attempt_cleanup.py` for leave-by-default, each missing opt-in, created-vs-pre-existing resources, nested/group IDs, ambiguous ownership, cleanup failure visibility, and interrupted/partially failed attempts; use provider mocks only. Depends: T021.
+- [ ] T021 [US2] [Plan:3.4] Extend `src/capacity-fallback/azext_capacity_fallback/providers/{interface.py,az_cli.py,mock.py}` with reviewed D06 operations and add `src/capacity-fallback/azext_capacity_fallback/engine/cleanup.py`; record owned failed-attempt resources and honor leave/delete mode plus `--allow-cleanup`. Redact IDs by default; never delete groups or resources lacking ownership evidence. Deferred by D06 for v1 until ownership can be proven. Depends: T007, T018, T019.
+- [ ] T022 [US2] [Plan:3.4] Add `tests/unit/test_failed_attempt_cleanup.py` for leave-by-default, each missing opt-in, created-vs-pre-existing resources, nested/group IDs, ambiguous ownership, cleanup failure visibility, and interrupted/partially failed attempts; use provider mocks only. Deferred by D06 for v1. Depends: T021.
 
 ### M4 - Thin integrations
 
@@ -237,8 +237,8 @@ against MockProvider in CI, and require the caller to handle authentication.
 
 **Requirements:** REQ-019, REQ-025.
 
-- [ ] T023 [US3] [Plan:4.1] Add `action.yml` with plan/mode/command inputs and location/vmSize/zones/outcome outputs; require an explicitly selected wheel/version without changing the caller's index, invoke `az capacity-fallback` through safe argument boundaries, propagate failures, emit a redacted one-line summary, and keep OIDC login outside the action. Depends: T020, T022.
-- [ ] T024 [US3] [Plan:4.1] Add `templates/azdo/azcap-steps.yml` or the owner-confirmed canonical path after D05, with a forwarding `templates/azcap-steps.yml` only if approved; preserve inputs/outputs, explicit extension wheel/version prerequisites, escaping, exit semantics, and caller authentication without requiring a PowerShell core or changing the extension index. Depends: T020, T022. Gates: D05.
+- [ ] T023 [US3] [Plan:4.1] Add `action.yml` with plan/mode/command inputs and location/vmSize/zones/outcome outputs; require an explicitly selected wheel/version without changing the caller's index, invoke `az capacity-fallback` through safe argument boundaries, propagate failures, emit a redacted one-line summary, and keep OIDC login outside the action. Depends: T020.
+- [ ] T024 [US3] [Plan:4.1] Add the canonical `templates/azdo/azcap-steps.yml` step template; preserve inputs/outputs, explicit extension wheel/version prerequisites, escaping, exit semantics, and caller authentication without requiring a PowerShell core or changing the extension index. Do not add a root-level forwarding alias. Depends: T020.
 
 #### 4.2 Bicep and Terraform examples
 
@@ -257,15 +257,15 @@ against MockProvider in CI, and require the caller to handle authentication.
 ### M5 - Optional probes and reporting utilities
 
 **Design inputs:** source sections 8-9.3, 10.  
-**Milestone exit:** explain/draft output works offline and ODCR stays disabled
-unless explicitly requested; unsupported/skipped probes never claim capacity.
+**Milestone exit:** explain/draft output works offline; ODCR remains unavailable
+and unsupported probe opt-ins fail explicitly.
 
 #### 5.1 Opt-in ODCR lifecycle
 
 **Requirements:** REQ-003, REQ-016.
 
-- [ ] T029 [US4] [Plan:5.1] Verify current public Learn ODCR restrictions and add `src/capacity-fallback/azext_capacity_fallback/data/odcr-support.json`, `src/capacity-fallback/azext_capacity_fallback/engine/probe.py`, and the provider's new/remove probe implementations; package support data marked as needing verification, enforce cost warning/opt-in, and implement reviewed release/keep behavior and reservation ID handoff after D07. Depends: T007, T014, T020. Gates: D07.
-- [ ] T030 [US4] [Plan:5.1] Add `tests/unit/test_capacity_probe.py` with mocked cost-warning/opt-in, supported/unsupported cases, multi-zone quantities, release/keep/failure paths, CAPACITY_PROBE_FAILED reporting, ownership protection, and proof that Reader-only pre-flight invokes no reservation operations; extend `docs/reason-codes.md`. Depends: T029.
+- [ ] T029 [US4] [Plan:5.1] Verify current public Learn ODCR restrictions and add `src/capacity-fallback/azext_capacity_fallback/data/odcr-support.json`, `src/capacity-fallback/azext_capacity_fallback/engine/probe.py`, and the provider's new/remove probe implementations; package support data marked as needing verification, enforce cost warning/opt-in, and implement reviewed release/keep behavior and reservation ID handoff. Deferred by D07 for v1. Depends: T007, T014, T020.
+- [ ] T030 [US4] [Plan:5.1] Add `tests/unit/test_capacity_probe.py` with mocked cost-warning/opt-in, supported/unsupported cases, multi-zone quantities, release/keep/failure paths, CAPACITY_PROBE_FAILED reporting, ownership protection, and proof that Reader-only pre-flight invokes no reservation operations; extend `docs/reason-codes.md`. Deferred by D07 for v1. Depends: T029.
 
 #### 5.2 Offline explain command
 
@@ -292,14 +292,14 @@ is a separate authorized operation.
 
 **Requirements:** REQ-001, REQ-007, REQ-008, REQ-015, REQ-022, REQ-026, REQ-027.
 
-- [ ] T035 [Plan:6.1] Add `tests/unit/test_acceptance.py` and extend `tests/run_checks.py` for mocked AC1/AC3-AC13 across the supported CLI/Python/platform matrix: seeded residency, captured-output/fixture privacy, budgets, sovereign endpoints, schemas, exact CLI exits/formatting, installed resources, and no fallback after STOP. Prove missing recordings and inherited live-test environment variables cannot cause Azure access. Depends: T028, T030, T032, T034.
-- [ ] T036 [Plan:6.1] Add `tests/integration/test_reader_preflight.py`, `tests/integration/test_capacity_lifecycle.py`, and `tests/integration/README.md`; require explicit opt-in plus a designated sandbox, verify AC2 with an existing Reader-only identity, and separately gate writer/probe/cleanup checks with cost/scope authorization. Record actual runs/skips; no automatic role assignments or resource-group preparers/deletion. Depends: T035. External prerequisite: authorized sandbox and identities.
+- [ ] T035 [Plan:6.1] Add `tests/unit/test_acceptance.py` and extend `tests/run_checks.py` for mocked AC1/AC3-AC13 across the supported CLI/Python/platform matrix: seeded residency, captured-output/fixture privacy, budgets, sovereign endpoints, schemas, exact CLI exits/formatting, installed resources, and no fallback after STOP. Prove missing recordings and inherited live-test environment variables cannot cause Azure access. Depends: T028, T032, T034.
+- [ ] T036 [Plan:6.1] Add `tests/integration/test_reader_preflight.py`, `tests/integration/test_capacity_lifecycle.py`, and `tests/integration/README.md`; require explicit opt-in plus a designated sandbox, verify AC2 with an existing Reader-only identity, and cover only supported v1 lifecycle behavior. Record actual runs/skips; do not exercise deferred ODCR or cleanup features. No automatic role assignments or resource-group preparers/deletion. Depends: T035. External prerequisite: authorized sandbox and identities.
 
 #### 6.2 Complete user and operator documentation
 
 **Requirements:** REQ-023, REQ-025.
 
-- [ ] T037 [Plan:6.2] Complete `README.md`, `docs/concepts.md`, `docs/faq.md`, and `docs/reason-codes.md`; cover first-screen distinctions, `az capacity-fallback` commands/global formatting/exits, all reasons, schemas, residency, cleanup, ODCR costs/privacy, and integrations. Document direct-wheel install/source upgrades plus optional private/public indexes without promising name-based availability or changing caller configuration. Depends: T028, T030, T032, T034.
+- [ ] T037 [Plan:6.2] Complete `README.md`, `docs/concepts.md`, `docs/faq.md`, and `docs/reason-codes.md`; cover first-screen distinctions, `az capacity-fallback` commands/global formatting/exits, all reasons, schemas, residency, deferred cleanup/ODCR limitations, and integrations. Document direct-wheel install/source upgrades plus optional private/public indexes without promising name-based availability or changing caller configuration. Depends: T028, T032, T034.
 - [ ] T038 [Plan:6.2] Add `src/capacity-fallback/azext_capacity_fallback/tests/latest/test_help.py` and update `docs/faq.md` after exercising help and offline/MockProvider examples; verify placeholders, global output/query, wrapped `--` arguments, explicit Markdown-file output, and exact process exits. Examples must contain no secrets and distinguish `az` from `azd`. Depends: T035, T037.
 
 #### 6.3 Contract freeze and v1 package readiness
@@ -337,7 +337,7 @@ src/
       tests/latest/
 action.yml
 templates/
-  azdo/azcap-steps.yml             # canonical path remains D05
+  azdo/azcap-steps.yml             # canonical v1 template path
 examples/
   bicep/
   terraform/
@@ -372,7 +372,7 @@ README.md
 - After M1, classifier work T015-T016 can proceed independently of pre-flight
   implementation. Explain T031-T032 needs the log contract, not ODCR.
 - The azd example T027 needs only completed pre-flight output; action and
-  Azure DevOps delivery require the runner/cleanup paths.
+  Azure DevOps delivery require the deploy runner, not deferred cleanup.
 - Do not parallelize edits to shared schemas, provider contracts, reason-code
   docs, or CI without coordinating ownership.
 - Decision gates block affected behaviors, not unrelated extraction or setup

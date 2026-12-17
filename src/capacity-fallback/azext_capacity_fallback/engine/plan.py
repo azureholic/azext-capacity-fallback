@@ -216,6 +216,13 @@ def parse_plan(
         and plan_subscription.lower() != explicit_subscription_id.lower()
     ):
         raise PlanError("Plan subscription and explicit CLI subscription conflict.")
+    if plan.get("onFailedAttempt", "leave") != "leave":
+        raise PlanError(
+            "Failed-attempt cleanup is not implemented; onFailedAttempt must be 'leave'."
+        )
+    odcr = plan.get("odcr")
+    if odcr is not None and odcr.get("probe", False):
+        raise PlanError("ODCR probes are not implemented; odcr.probe must be false.")
     return plan
 
 

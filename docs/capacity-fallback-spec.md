@@ -306,12 +306,21 @@ Allocation failures can leave partially created resources. Configurable `onFaile
 
 Never delete resource groups. Never delete anything not created by the failed attempt.
 
+**v1 scope decision:** implement `leave` only. Reject
+`delete-deployment-resources` during plan validation until the supported
+deployment-operation contract can prove resource ownership. No cleanup is
+performed implicitly.
+
 ## 8. Optional ODCR probe
 
 `odcr.probe: true` (or `--probe`) creates a capacity reservation group + reservation for the chosen (region, size, zone, quantity) before deploy, to turn "probably" into "proven".
 - Off by default; print a cost warning (reservations are billed at the pay-as-you-go rate whether used or not).
 - Modes: `probe-and-release` (delete after successful deploy check) or `probe-and-keep` (output the reservation group ID so the template can associate VMs with it — the recommended path for critical or schedule-stopped workloads).
 - Skip with a clear message for sizes/deployment types ODCR does not support; do not hard-code the support list — read it from the docs-derived data file and flag it as needing verification.
+
+**v1 scope decision:** ODCR probes are deferred. Reject `odcr.probe: true`
+during plan validation; do not create reservations or claim capacity based on
+an ODCR probe. Ordinary pre-flight remains read-only.
 
 ## 9. Outputs
 
@@ -362,6 +371,7 @@ unless `--include-identifiers` is also supplied; secrets are always redacted.
 ## 10. Extensibility
 
 - `IAzureCapacityProvider` Python protocol: `get_sku_availability`, `get_quota_usage`, `get_zone_mappings`, `new_capacity_probe`, `remove_capacity_probe`. Ship `AzCliProvider` and `MockProvider` (fixtures from JSON files). The provider receives the Azure CLI context for credentials, subscription validation, and cloud endpoints; the pure engine does not import CLI-core APIs.
+- The capacity-probe protocol methods are reserved for future work; v1 does not call them.
 - Resource kinds: v1 = `virtualMachines` (VMs, VMSS, AVD session hosts, AKS node pools use the same VM quota/SKUs). Design `resourceKind` in the plan so later providers (e.g. Foundry model deployments by deployment type) can plug in without changing the runner.
 - Sovereign/other clouds: resource manager endpoint and region list come from the active `az cloud` — never hard-code `management.azure.com`.
 
@@ -370,7 +380,7 @@ unless `--include-identifiers` is also supplied; secrets are always redacted.
 | Integration | Deliverable | Notes |
 |---|---|---|
 | GitHub Actions | `action.yml` composite action (`uses: <org>/azcap@v1`) | Inputs: `plan`, `mode` (`preflight`/`deploy`), `command`; invoke `az capacity-fallback`; require an explicitly selected wheel/version without changing the caller's index; outputs as in §9.1; OIDC login is the caller's job |
-| Azure DevOps | `templates/azcap-steps.yml` step template | Same inputs/outputs and explicit extension installation/version prerequisites |
+| Azure DevOps | `templates/azdo/azcap-steps.yml` step template | Canonical nested path; no root-level forwarding alias. Same inputs/outputs and explicit extension installation/version prerequisites |
 | Azure Developer CLI | Example `preprovision` hook invoking `az capacity-fallback preflight`, then writing `azd env set AZURE_LOCATION/VM_SIZE` | Docs + sample only, not an `azd` extension |
 | Terraform | Example using `.auto.tfvars.json` writer + wrapper; optional `external` data source script for pre-flight only | Never run `apply` inside a data source |
 | Bicep | `examples/bicep/` with `location`, `vmSize`, `availabilityZones` params and a `.bicepparam` produced by `az capacity-fallback preflight` | Show zone array empty = regional |
@@ -388,7 +398,7 @@ unless `--include-identifiers` is also supplied; secrets are always redacted.
   engine/                 pure plan/evaluation/classification/fallback logic
   providers/              interface.py, az_cli.py, mock.py
   data/error-classes.json
-  data/odcr-support.json   (docs-derived, marked "verify")
+  data/odcr-support.json   (future ODCR support; docs-derived, marked "verify")
   schema/azcap.plan.schema.json
   schema/azcap.decision.schema.json
   tests/latest/           azdev-discoverable offline command/scenario tests
@@ -423,9 +433,9 @@ unless `--include-identifiers` is also supplied; secrets are always redacted.
 
 1. **M1 – Core skeleton:** native extension scaffold/command registration/help, CLI/Python compatibility, plan schema + loader + validation, MockProvider, offline azdev CI, installable wheel.
 2. **M2 – Pre-flight:** SKU/usage/zone-mapping provider calls, candidate expansion, checks C1–C3, params writers (ARM JSON, bicepparam, tfvars.json), decision log.
-3. **M3 – Deploy runner:** command templating, error classifier + data file, retry/backoff, exit codes, cleanup option.
+3. **M3 – Deploy runner:** command templating, error classifier + data file, retry/backoff, exit codes, leave-only partial-failure behavior. Cleanup is deferred until ownership can be proven.
 4. **M4 – Integrations:** GitHub Action, ADO template, Bicep/Terraform/azd examples.
-5. **M5 – Extras:** ODCR probe, `explain`, escalation draft.
+5. **M5 – Extras:** `explain` and escalation draft. ODCR probes are deferred for v1.
 6. **M6 – Hardening:** integration tests in sandbox, packaged-resource/CLI contract checks, installation/update/distribution docs, release v1.0.0 wheel. Index listing/publication remains separately authorized.
 
 Each milestone = one PR with tests; no PR merges without passing CI.

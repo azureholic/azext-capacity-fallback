@@ -180,3 +180,18 @@ sizes: [Standard_D4s_v5, Standard_D2s_v5]
         result = self.parse(data)
         self.assertEqual(result, {**data, "subscriptionId": SUBSCRIPTION})
         self.assertNotIn("odcr", self.parse(plan_data()))
+
+    def test_unimplemented_cleanup_and_odcr_options_are_rejected(self):
+        cases = (
+            (
+                {**plan_data(), "onFailedAttempt": "delete-deployment-resources"},
+                "Failed-attempt cleanup is not implemented",
+            ),
+            (
+                {**plan_data(), "odcr": {"probe": True}},
+                "ODCR probes are not implemented",
+            ),
+        )
+        for data, message in cases:
+            with self.subTest(message=message), self.assertRaisesRegex(PlanError, message):
+                self.parse(data)
