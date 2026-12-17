@@ -24,7 +24,7 @@ from .engine.output import (
 )
 from .engine.parameters import ParameterFormatError
 from .engine.preflight import PreflightError, evaluate_preflight
-from .engine.request_draft import should_emit_request_draft
+from .engine.request_draft import REQUEST_DRAFT_PATH, should_emit_request_draft
 from .engine.runner import run_deployment
 from .providers.az_cli import AzCliProvider, ProviderError
 
@@ -36,9 +36,13 @@ _PREFLIGHT_DISCLAIMER = (
 )
 
 
-def _validate_plan(path, subscription=None):
+def _validate_plan(path, subscription=None, *, emit_request_draft=False):
     try:
-        return load_plan(path, explicit_subscription_id=subscription)
+        return load_plan(
+            path,
+            explicit_subscription_id=subscription,
+            request_draft_path=REQUEST_DRAFT_PATH if emit_request_draft else None,
+        )
     except PlanError as error:
         logger.error("Invalid capacity plan: %s", error)
         raise SystemExit(2) from None
@@ -239,7 +243,7 @@ def _write_request_draft_if_requested(
         raise SystemExit(21) from None
     logger.warning(
         "Wrote %s for human review; no support request was filed.",
-        "azcap-request-draft.md",
+        REQUEST_DRAFT_PATH,
     )
 
 
@@ -320,7 +324,7 @@ def deploy(  # pylint: disable=too-many-positional-arguments
 ):
     """Run a wrapped deployment command with bounded, residency-safe fallback."""
     explicit_subscription = _explicit_subscription_id(cmd, subscription)
-    capacity_plan = _validate_plan(plan, explicit_subscription)
+    capacity_plan = _validate_plan(plan, explicit_subscription, emit_request_draft=emit_request_draft)
     try:
         normalize_command(deployment_command)
     except CommandRenderError as error:

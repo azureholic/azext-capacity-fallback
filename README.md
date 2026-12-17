@@ -84,7 +84,9 @@ meanings.
   hashed by default. `--include-identifiers` is an explicit opt-in and never
   reveals credentials, tokens, or secrets. Diagnostics redact authorization
   headers, URI credentials, secret command options, and secret fields such as
-  [Azure Storage key collections](https://learn.microsoft.com/en-us/rest/api/storagerp/storage-accounts/list-keys)
+  [Azure Storage key collections](https://learn.microsoft.com/en-us/rest/api/storagerp/storage-accounts/list-keys),
+  [Cosmos DB master keys](https://learn.microsoft.com/en-us/rest/api/cosmos-db-resource-provider/database-accounts/list-keys),
+  [Key Vault secret bundles](https://learn.microsoft.com/en-us/rest/api/keyvault/secrets/get-secret/get-secret),
   and Terraform outputs marked sensitive. When a secret's end cannot be
   determined, the rest of that diagnostic text is omitted. Identifier
   redaction covers ARM scopes, quoted resource names, and command options

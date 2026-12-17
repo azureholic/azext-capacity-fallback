@@ -154,6 +154,8 @@ Validation rules (fail fast, exit code 2):
 - An explicit global `--subscription` must agree with the plan's subscription. A conflict fails validation rather than silently switching subscriptions; reuse caller credentials without modifying CLI defaults.
 - `outputs.decisionLog` and `outputs.paramsFile` must resolve to distinct files.
   Relative output paths are interpreted from the command's working directory.
+  When `--emit-request-draft` is set, neither output may resolve to the draft
+  destination, `azcap-request-draft.md`.
 
 For the file format, use UTF-8 and JSON-compatible YAML values (no aliases or
 duplicate keys). `${NAME}` references in string values are resolved after parsing

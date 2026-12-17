@@ -9,6 +9,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from azext_capacity_fallback.custom import deploy, explain, preflight
+from azext_capacity_fallback.engine.request_draft import REQUEST_DRAFT_PATH
 
 
 SUBSCRIPTION = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -155,6 +156,26 @@ class CliHandlerTests(TestCase):
                 )
             self.assertEqual(raised.exception.code, 2)
             run.assert_not_called()
+
+    def test_request_draft_rejects_output_aliases_before_deployment_or_writes(self):
+        context = SimpleNamespace(cli_ctx=object())
+        for field in ("decisionLog", "paramsFile"):
+            alias = str(Path.cwd() / "outputs" / ".." / REQUEST_DRAFT_PATH)
+            path = self.plan_path({**valid_plan(), "outputs": {field: alias}})
+            with self.subTest(field=field):
+                with patch("azext_capacity_fallback.custom.run_deployment") as run, patch(
+                    "azext_capacity_fallback.custom.write_decision_log",
+                ) as write_log, patch(
+                    "azext_capacity_fallback.custom.write_request_draft",
+                ) as write_draft, self.assertRaises(SystemExit) as raised:
+                    deploy(
+                        context, path, emit_request_draft=True, skip_preflight=True,
+                        params_file_mode=(field == "paramsFile"), deployment_command=["--", "deploy"],
+                    )
+                self.assertEqual(raised.exception.code, 2)
+                run.assert_not_called()
+                write_log.assert_not_called()
+                write_draft.assert_not_called()
 
     def test_deploy_hands_off_plan_subscription_and_rejects_mismatch_before_child(self):
         path = self.plan_path(valid_plan())

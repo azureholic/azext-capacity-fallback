@@ -7,6 +7,7 @@ import re
 from collections.abc import Iterable, Mapping
 from functools import lru_cache
 from importlib.resources import files
+from itertools import combinations
 from pathlib import Path
 from typing import Literal, NotRequired, TypeAlias, TypedDict, cast
 
@@ -172,20 +173,25 @@ def _plan_validator():
     return validator_type(schema, format_checker=validator_type.FORMAT_CHECKER)
 
 
-def _validate_output_destinations(outputs: Outputs) -> None:
-    if "decisionLog" not in outputs or "paramsFile" not in outputs:
-        return
-    try:
-        decision = Path(outputs["decisionLog"]).resolve()
-        parameters = Path(outputs["paramsFile"]).resolve()
-        same_destination = decision == parameters or decision.samefile(parameters)
-    except FileNotFoundError:
-        # Distinct output paths need not already exist.
-        return
-    except (OSError, RuntimeError, ValueError):
-        raise PlanError("Could not compare outputs.decisionLog and outputs.paramsFile.") from None
-    if same_destination:
-        raise PlanError("outputs.decisionLog and outputs.paramsFile must have distinct destinations.")
+def _validate_output_destinations(outputs: Outputs, request_draft_path: str | None) -> None:
+    configured = (
+        ("outputs.decisionLog", outputs.get("decisionLog")),
+        ("outputs.paramsFile", outputs.get("paramsFile")),
+        ("--emit-request-draft", request_draft_path),
+    )
+    destinations = [(name, path) for name, path in configured if path is not None]
+    for (left_name, left_path), (right_name, right_path) in combinations(destinations, 2):
+        try:
+            left = Path(left_path).resolve()
+            right = Path(right_path).resolve()
+            same_destination = left == right or left.samefile(right)
+        except FileNotFoundError:
+            # Distinct output paths need not already exist.
+            continue
+        except (OSError, RuntimeError, ValueError):
+            raise PlanError(f"Could not compare {left_name} and {right_name}.") from None
+        if same_destination:
+            raise PlanError(f"{left_name} and {right_name} must have distinct destinations.")
 
 
 def parse_plan(
@@ -194,6 +200,7 @@ def parse_plan(
     json_input: bool = False,
     environment: Mapping[str, str] | None = None,
     explicit_subscription_id: str | None = None,
+    request_draft_path: str | None = None,
 ) -> Plan:
     """Validate plan text and reject a conflict with an already resolved CLI subscription ID."""
     try:
@@ -239,7 +246,7 @@ def parse_plan(
         and plan_subscription.lower() != explicit_subscription_id.lower()
     ):
         raise PlanError("Plan subscription and explicit CLI subscription conflict.")
-    _validate_output_destinations(plan.get("outputs", {}))
+    _validate_output_destinations(plan.get("outputs", {}), request_draft_path)
     return plan
 
 
@@ -247,6 +254,7 @@ def load_plan(
     path: str | Path,
     *,
     explicit_subscription_id: str | None = None,
+    request_draft_path: str | None = None,
 ) -> Plan:
     """Read a UTF-8 plan, using the current environment for string substitution."""
     plan_path = Path(path)
@@ -261,4 +269,5 @@ def load_plan(
         json_input=plan_path.suffix.lower() == ".json",
         environment=os.environ,
         explicit_subscription_id=explicit_subscription_id,
+        request_draft_path=request_draft_path,
     )

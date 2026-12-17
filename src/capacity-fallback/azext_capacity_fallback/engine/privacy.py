@@ -10,7 +10,7 @@ _REDACTED = "[REDACTED]"
 _AUTHORIZATION_NAME = r"(?:proxy[_-]?)?authorization"
 _SECRET_FIELD_NAME = (
     r"shared[_-]?access[_-]?signature|keys?|"
-    r"[\w-]*(?:(?:access|account|api|private|primary|secondary)[_-]?keys?|"
+    r"[\w-]*(?:(?:access|account|api|master|private|primary|secondary)[_-]?keys?|"
     r"credentials?|passwords?|secrets?|tokens?)"
 )
 _SECRET_KEY = re.compile(rf"(?:{_AUTHORIZATION_NAME}|{_SECRET_FIELD_NAME})")
@@ -56,6 +56,7 @@ _CONNECTION_VALUE = re.compile(r"[^\r\n]*?(?=;[ \t]*[A-Za-z][\w .-]*=)")
 _JSON = json.JSONDecoder()
 _SAS_QUERY_SIGNATURE = re.compile(r"""(?i)([?&](?:amp;)?sig=)[^&#\s"'<>]+""")
 _URI_USERINFO = re.compile(r"""(?i)(\b[a-z][a-z0-9+.-]*://)[^/?#\s"<>\\]+@(?=[^/?#\s"'<>\\])""")
+_SECRET_BUNDLE_ID = re.compile(r"https?://[^/?#\s]+/secrets/[^/?#\s]+(?:/[^/?#\s]+)?/?", re.IGNORECASE)
 _RESOURCE_NAME_IN_PROSE = re.compile(
     r"(?i)(\b(?:name|resource(?:\s+group)?|virtual machine|storage account|deployment)"
     rf"\s+(?:named\s+)?){_QUOTED_VALUE}"
@@ -175,7 +176,12 @@ def _sanitize_value(
     if _SECRET_KEY.fullmatch(normalized_key) or redact_identifier:
         return _REDACTED
     if isinstance(value, Mapping):
-        sensitive = value.get("sensitive") is True or isinstance(value.get("keyName"), str)
+        identifier = value.get("id")
+        sensitive = (
+            value.get("sensitive") is True
+            or isinstance(value.get("keyName"), str)
+            or (isinstance(identifier, str) and _SECRET_BUNDLE_ID.fullmatch(identifier))
+        )
         return {
             str(child_key): _REDACTED if sensitive and child_key == "value" else _sanitize_value(
                 child_value,

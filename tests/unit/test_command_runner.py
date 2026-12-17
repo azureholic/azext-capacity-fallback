@@ -295,6 +295,35 @@ class CommandRunnerTests(unittest.TestCase):
                     diagnostic = result.redacted_diagnostics(include_identifiers=include_identifiers)
                     self.assertEqual(json.loads(diagnostic.removeprefix("stderr: ")), expected)
 
+    def test_redacts_cosmos_master_keys_in_both_identifier_modes(self):
+        response = dict.fromkeys((
+            "primaryMasterKey", "secondaryMasterKey", "primaryReadonlyMasterKey", "secondaryReadonlyMasterKey",
+        ), "SYNTHETIC_COSMOS_KEY")
+        result = CommandResult(1, "", json.dumps(response))
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                diagnostic = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                self.assertEqual(
+                    json.loads(diagnostic.removeprefix("stderr: ")), dict.fromkeys(response, "[REDACTED]"),
+                )
+
+    def test_redacts_key_vault_secret_bundles_in_both_identifier_modes(self):
+        identifier = "https://synthetic-vault.example.test/secrets/synthetic-name/synthetic-version"
+        result = CommandResult(1, "", json.dumps({
+            "bundle": {"id": identifier, "value": "SYNTHETIC_VAULT_SECRET", "attributes": {"enabled": True}},
+            "ordinary": {"id": "https://example.test/items/public", "value": "public-value"},
+        }))
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                diagnostic = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                output = json.loads(diagnostic.removeprefix("stderr: "))
+                self.assertEqual(output["bundle"], {
+                    "id": identifier if include_identifiers else "[REDACTED]",
+                    "value": "[REDACTED]",
+                    "attributes": {"enabled": True},
+                })
+                self.assertEqual(output["ordinary"]["value"], "public-value")
+
     def test_redacts_space_separated_secret_switches_in_both_identifier_modes(self):
         prefix = "ERROR: unrecognized arguments: "
         for arguments, expected in (
