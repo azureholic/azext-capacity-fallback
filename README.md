@@ -82,8 +82,8 @@ meanings.
 - Subscription, tenant, workload, and resource identifiers are redacted or
   hashed by default. `--include-identifiers` is an explicit opt-in and never
   reveals credentials, tokens, or secrets. Diagnostic authorization headers
-  and secret fields, including nested and encoded JSON values, are redacted
-  in either mode.
+  and secret fields, including Terraform outputs marked sensitive, are redacted
+  in either mode. Identifier redaction also applies inside encoded JSON.
 - Failed-attempt cleanup is not implemented; deployments leave resources in
   place. Only `onFailedAttempt: leave` is accepted; delete-mode plans fail
   validation.

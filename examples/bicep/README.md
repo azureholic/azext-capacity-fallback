@@ -62,9 +62,10 @@ az capacity-fallback deploy --plan <plan.yaml> --params-file-mode -- az deployme
 The `{{region.resourceGroup}}` value is resolved from the selected region's
 explicit `regionOverrides`; `{{paramsFile}}` is the plan's configured output
 path. `{{subscriptionId}}` targets the same subscription as preflight without
-changing the Azure CLI default. Run this only after adding and reviewing the
-resources your deployment needs. This output-only template is useful for
-checking the parameter contract, but does not deploy a VM.
+changing the Azure CLI default. On Windows, use `az deployment` as shown;
+do not replace `az` with `az.cmd`. Run this only after adding and reviewing
+the resources your deployment needs. This output-only template is useful
+for checking the parameter contract, but does not deploy a VM.
 
 Preflight is read-only and confirms access and quota, not live free capacity.
 Only a deployment or a separately authorized capacity reservation proves

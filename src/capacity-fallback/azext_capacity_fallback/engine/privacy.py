@@ -9,8 +9,9 @@ from collections.abc import Mapping
 _REDACTED = "[REDACTED]"
 _AUTHORIZATION_NAME = r"(?:proxy[_-]?)?authorization"
 _SECRET_FIELD_NAME = (
-    r"(?:access|account|api)[_-]?key|shared[_-]?access[_-]?signature|"
-    r"[\w-]*(?:credentials?|password|secret|token)"
+    r"shared[_-]?access[_-]?signature|"
+    r"[\w-]*(?:(?:access|account|api|private|primary|secondary)[_-]?keys?|"
+    r"credentials?|passwords?|secrets?|tokens?)"
 )
 _SECRET_KEY = re.compile(rf"(?:{_AUTHORIZATION_NAME}|{_SECRET_FIELD_NAME})")
 _IDENTIFIER_KEYS = {
@@ -43,11 +44,15 @@ _RESOURCE_NAME_IN_PROSE = re.compile(
     r"(?i)(\b(?:resource(?:\s+group)?|virtual machine|storage account|deployment)"
     rf"\s+(?:named\s+)?){_QUOTED_VALUE}"
 )
-_COMMAND_IDENTIFIER_FIELD = re.compile(
-    r"""(?i)(["']?(?:customer(?:[_-]?(?:id|name))?|id|name|resource[_-]?group"""
+_COMMAND_IDENTIFIER_NAME = (
+    r"""customer(?:[_-]?(?:id|name))?|id|name|resource[_-]?group"""
     r"""(?:[_-]?(?:id|name))?|resource[_-]?(?:id|name)|scope|subscription[_-]?id|"""
-    r"""target|tenant(?:[_-]?(?:id|name))?|workload)["']?\s*[:=]\s*)"""
-    rf"""(?:{_QUOTED_VALUE}|[^\s,;]+)"""
+    r"""target|tenant(?:[_-]?(?:id|name))?|workload"""
+)
+_COMMAND_IDENTIFIER_KEY = re.compile(_COMMAND_IDENTIFIER_NAME)
+_COMMAND_IDENTIFIER_FIELD = re.compile(
+    rf"""(?i)(["']?(?:{_COMMAND_IDENTIFIER_NAME})["']?\s*[:=]\s*)"""
+    rf"""({_QUOTED_VALUE}|[^\s,;]+)"""
 )
 _ARM_RESOURCE_ID = re.compile(
     r"""(?i)/subscriptions/[^/\s"']+(?:/resourceGroups/[^/\s"']+)?"""
@@ -78,7 +83,7 @@ def _secret_end(text: str, offset: int, *, header: bool) -> int:
     return match.end() if match else offset
 
 
-def _redact_fields(text: str, *, include_identifiers: bool) -> str:
+def _redact_fields(text: str, *, include_identifiers: bool, command_diagnostics: bool) -> str:
     parts = []
     cursor = 0
     for marker in _FIELD_OR_JSON.finditer(text):
@@ -89,7 +94,10 @@ def _redact_fields(text: str, *, include_identifiers: bool) -> str:
                 parsed, end = _JSON.raw_decode(text, marker.start())
             except json.JSONDecodeError:
                 continue
-            safe = sanitize_value(parsed, include_identifiers=include_identifiers)
+            safe = _sanitize_value(
+                parsed, key="", include_identifiers=include_identifiers,
+                command_diagnostics=command_diagnostics,
+            )
             parts.extend((text[cursor:marker.start()], json.dumps(safe)))
         else:
             value_start = marker.end()
@@ -102,9 +110,13 @@ def _redact_fields(text: str, *, include_identifiers: bool) -> str:
     return "".join(parts)
 
 
-def _sanitize_text(value: str, *, include_identifiers: bool) -> str:
+def _sanitize_text(
+    value: str, *, include_identifiers: bool, command_diagnostics: bool = False
+) -> str:
     try:
-        value = _redact_fields(value, include_identifiers=include_identifiers)
+        value = _redact_fields(
+            value, include_identifiers=include_identifiers, command_diagnostics=command_diagnostics
+        )
     except (RecursionError, ValueError):
         # If decoding exceeds Python's nesting or integer limits, do not log the input.
         return _REDACTED
@@ -119,39 +131,59 @@ def sanitize_text(value: str) -> str:
 
 def sanitize_command_output(value: str, *, include_identifiers: bool = False) -> str:
     """Redact secrets always and child-process identifiers unless explicitly opted in."""
-    value = _sanitize_text(value, include_identifiers=include_identifiers)
+    value = _sanitize_text(
+        value, include_identifiers=include_identifiers, command_diagnostics=True
+    )
     if include_identifiers:
         return value
     value = _ARM_RESOURCE_ID.sub(_REDACTED, value)
     value = _RESOURCE_NAME_IN_PROSE.sub(lambda match: match.group(1) + _REDACTED, value)
     value = _COMMAND_IDENTIFIER_FIELD.sub(
-        lambda match: match.group(1) + _REDACTED,
+        lambda match: match[0] if match[2] == f'"{_REDACTED}"' else match[1] + _REDACTED,
         value,
     )
     return _UUID.sub(_REDACTED, value)
 
 
-def sanitize_value(value: object, *, include_identifiers: bool = False, key: str = "") -> object:
-    """Recursively redact identifier fields and always redact secret fields."""
+def _sanitize_value(
+    value: object, *, key: str, include_identifiers: bool, command_diagnostics: bool
+) -> object:
     normalized_key = re.sub(r"[^a-z0-9]", "", key.casefold())
     if _SECRET_KEY.fullmatch(normalized_key):
         return _REDACTED
-    if normalized_key in _IDENTIFIER_KEYS and not include_identifiers:
+    if not include_identifiers and (
+        normalized_key in _IDENTIFIER_KEYS
+        or (command_diagnostics and _COMMAND_IDENTIFIER_KEY.fullmatch(normalized_key))
+    ):
         return _REDACTED
     if isinstance(value, Mapping):
+        sensitive = value.get("sensitive") is True
         return {
-            str(child_key): sanitize_value(
+            str(child_key): _REDACTED if sensitive and child_key == "value" else _sanitize_value(
                 child_value,
-                include_identifiers=include_identifiers,
                 key=str(child_key),
+                include_identifiers=include_identifiers,
+                command_diagnostics=command_diagnostics,
             )
             for child_key, child_value in value.items()
         }
     if isinstance(value, (list, tuple)):
         return [
-            sanitize_value(item, include_identifiers=include_identifiers)
+            _sanitize_value(
+                item, key="", include_identifiers=include_identifiers,
+                command_diagnostics=command_diagnostics,
+            )
             for item in value
         ]
     if isinstance(value, str):
+        if command_diagnostics:
+            return sanitize_command_output(value, include_identifiers=include_identifiers)
         return _sanitize_text(value, include_identifiers=include_identifiers)
     return value
+
+
+def sanitize_value(value: object, *, include_identifiers: bool = False, key: str = "") -> object:
+    """Recursively redact identifier fields and always redact secret fields."""
+    return _sanitize_value(
+        value, key=key, include_identifiers=include_identifiers, command_diagnostics=False
+    )

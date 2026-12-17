@@ -74,6 +74,9 @@ The deploy command accepts `{{location}}`, `{{vmSize}}`, `{{zones}}`, and
 subscription to a custom wrapper. Direct `az deployment` commands are bound
 to that subscription automatically; conflicting values fail. Argument
 boundaries after `--` are preserved without shell evaluation.
+On Windows, use the bare `az deployment` command to launch the Azure CLI
+module directly. Wrapped `.cmd` and `.bat` launchers are rejected because
+Windows can run them through a shell.
 Use `--query location --output tsv` to select one
 field from a structured command result. The explain command is offline and
 writes Markdown only to the explicit `--markdown-file` path; its metadata

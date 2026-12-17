@@ -271,6 +271,11 @@ ID. The extension cannot infer the target of an arbitrary script or tool:
 configure it to consume `{{subscriptionId}}` or otherwise target the same
 subscription explicitly. Caller defaults are not changed.
 
+On Windows, a bare `az deployment` launches the Azure CLI Python module.
+Batch-file launchers are rejected because Windows can pass their arguments
+through a shell even when `shell=False`
+([Python subprocess security considerations](https://docs.python.org/3/library/subprocess.html#security-considerations)).
+
 Register and test the wrapped argument remainder after `--` through Azure CLI's parser. Preserve argument boundaries without implicit shell evaluation. Capture subprocess output for classification and redacted diagnostics; do not stream raw child output into structured CLI stdout.
 
 ### 7.1 Algorithm

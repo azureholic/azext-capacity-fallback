@@ -105,6 +105,24 @@ class ErrorClassifierTests(unittest.TestCase):
                 with self.subTest(output=output):
                     self.assertEqual(classify_failure(stderr=output), DeploymentFailure("STOP"))
 
+    def test_uncoded_explicit_payload_stops_fallback_in_any_document_order(self):
+        capacity = '{"error":{"code":"AllocationFailed"}}'
+        for field in ("error", "innererror", "innerError", "statusMessage"):
+            for value in ({"message": "Unidentified failure"}, "Unidentified failure"):
+                error = json.dumps({field: value})
+                for output in (f"{capacity}\n{error}", f"{error}\n{capacity}"):
+                    with self.subTest(field=field, output=output):
+                        self.assertEqual(classify_failure(stderr=output), DeploymentFailure("STOP"))
+
+    def test_uncoded_nested_payload_stops_but_empty_details_and_envelopes_do_not(self):
+        error = {"code": "AllocationFailed", "details": [], "properties": {"status": "Failed"}}
+        expected = DeploymentFailure("CAPACITY", "AllocationFailed")
+        self.assertEqual(classify_failure(stderr=json.dumps({"properties": {"error": error}})), expected)
+        for field in ("error", "innererror", "innerError", "statusMessage"):
+            with self.subTest(field=field):
+                payload = {"error": {**error, field: [{"code": "AllocationFailed"}, {}]}}
+                self.assertEqual(classify_failure(stderr=json.dumps(payload)), DeploymentFailure("STOP"))
+
     def test_missing_unknown_or_ambiguous_evidence_stops(self):
         for text in (
             "",

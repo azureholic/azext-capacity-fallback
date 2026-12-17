@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 import subprocess
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
 from typing import TYPE_CHECKING
 
 from .privacy import sanitize_command_output
@@ -21,6 +24,7 @@ _PLACEHOLDER = re.compile(r"\{\{([^{}]+)\}\}")
 _PLACEMENT_PLACEHOLDERS = {"location", "vmSize", "zones", "zones:json"}
 _PARAMETER_KEYS = {"location", "vmSize", "zones"}
 _AZ_EXECUTABLES = {"az", "az.exe", "az.cmd", "az.bat"}
+_BATCH_SUFFIXES = {".bat", ".cmd"}
 _SUBSCRIPTION_OPTION = "--subscription"
 
 
@@ -70,10 +74,33 @@ def normalize_command(command: Sequence[str]) -> tuple[str, ...]:
     return arguments
 
 
+def _reject_batch_launcher(executable: str) -> None:
+    if PureWindowsPath(executable.rstrip(" .")).suffix.casefold() in _BATCH_SUFFIXES:
+        raise CommandRenderError(
+            "Windows batch launchers are not supported for wrapped commands. "
+            "Use 'az deployment' or a non-batch executable."
+        )
+
+
+def _windows_command(arguments: tuple[str, ...]) -> tuple[str, ...]:
+    if arguments[0].casefold() == "az" and arguments[1:2] == ("deployment",):
+        return (sys.executable, "-P", "-m", "azure.cli", *arguments[1:])
+    _reject_batch_launcher(arguments[0])
+    resolved = shutil.which(arguments[0])
+    if resolved is None:
+        raise CommandExecutionError("Could not start the wrapped deployment command.")
+    _reject_batch_launcher(resolved)
+    executable = str(Path(resolved).resolve())
+    _reject_batch_launcher(executable)
+    return (executable, *arguments[1:])
+
+
 def run_command(command: Sequence[str]) -> CommandResult:
     """Run only the supplied argument vector, capturing both output streams."""
     arguments = normalize_command(command)
     try:
+        if os.name == "nt":
+            arguments = _windows_command(arguments)
         result = subprocess.run(
             arguments,
             check=False,

@@ -1,13 +1,15 @@
 """Tests for safe subprocess execution and child-output diagnostics."""
 
-import json
 import io
+import json
+import os
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from azext_capacity_fallback.engine.command import (
     CommandExecutionError,
@@ -71,6 +73,29 @@ class CommandRunnerTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout, literal + "\n")
+
+    @unittest.skipUnless(os.name == "nt", "Windows batch launchers only")
+    def test_refuses_real_batch_files_by_path_and_path_lookup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            batch = Path(directory) / "azcap-test-launcher.cmd"
+            batch.write_text("@exit /b 31\n", encoding="ascii")
+            with patch.dict(os.environ, {"PATH": directory, "PATHEXT": ".EXE;.CMD;.BAT"}):
+                for executable in (str(batch), batch.stem):
+                    with self.subTest(executable=executable):
+                        with self.assertRaisesRegex(CommandRenderError, "batch"):
+                            run_command([executable])
+
+    @unittest.skipUnless(os.name == "nt", "Windows Azure CLI launcher only")
+    def test_windows_az_deployment_help_uses_the_cli_module_without_batch(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "PATH": directory,
+            "AZURE_CONFIG_DIR": str(Path(directory) / "config"),
+            "AZURE_EXTENSION_DIR": str(Path(directory) / "extensions"),
+            "AZURE_CORE_COLLECT_TELEMETRY": "0",
+        }):
+            result = run_command(["az", "deployment", "--help"])
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("az deployment", result.stdout)
 
     def test_redacts_identifiers_and_secrets_only_in_diagnostic_view(self):
         payload = {
@@ -196,6 +221,47 @@ class CommandRunnerTests(unittest.TestCase):
     def test_redacts_partial_secret_when_its_json_boundary_is_missing(self):
         result = CommandResult(1, "", 'ERROR: adminPassword={"value": "SYNTHETIC_TRUNCATED"')
         self.assertEqual(result.redacted_diagnostics(), "stderr: ERROR: adminPassword=[REDACTED]")
+
+    def test_redacts_secret_collections_and_key_variants_in_both_identifier_modes(self):
+        result = CommandResult(1, json.dumps({
+            "secrets": [{"value": "SYNTHETIC_COLLECTION"}],
+            "privateKey": "SYNTHETIC_PRIVATE_KEY",
+            "primaryKey": {"value": "SYNTHETIC_PRIMARY_KEY"},
+        }), "secondary_key=SYNTHETIC_SECONDARY_KEY")
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                diagnostics = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                self.assertNotIn("SYNTHETIC_", diagnostics)
+                self.assertIn("secondary_key=[REDACTED]", diagnostics)
+
+    def test_redacts_terraform_output_by_sensitivity_not_name(self):
+        result = CommandResult(1, "", json.dumps({
+            "db_uri": {"sensitive": True, "value": {"uri": "SYNTHETIC_PRIVATE_URI"}},
+            "region": {"sensitive": False, "value": "example-region"},
+        }))
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                output = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                self.assertEqual(json.loads(output.removeprefix("stderr: ")), {
+                    "db_uri": {"sensitive": True, "value": "[REDACTED]"},
+                    "region": {"sensitive": False, "value": "example-region"},
+                })
+
+    def test_identifier_opt_in_applies_inside_json_encoded_diagnostics(self):
+        embedded = json.dumps({"name": "private-vm", "diagnostic": "Resource group 'private-rg' missing.",
+                              "adminPassword": "SYNTHETIC_EMBEDDED_PASSWORD"})
+        result = CommandResult(1, "", json.dumps({"message": embedded}))
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                output = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                decoded = json.loads(json.loads(output.removeprefix("stderr: "))["message"])
+                self.assertEqual(decoded["name"], "private-vm" if include_identifiers else "[REDACTED]")
+                self.assertEqual(
+                    decoded["diagnostic"],
+                    "Resource group 'private-rg' missing." if include_identifiers
+                    else "Resource group [REDACTED] missing.",
+                )
+                self.assertEqual(decoded["adminPassword"], "[REDACTED]")
 
     def test_redacts_resource_names_in_prose_unless_identifiers_are_enabled(self):
         result = CommandResult(

@@ -73,14 +73,18 @@ def _classify_code(code: str, message: str, rules: _Rules) -> DeploymentFailure:
 def _nested_errors(value: dict[str, object], rules: _Rules) -> Iterator[DeploymentFailure]:
     for key in ("error", "details", "innererror", "innerError", "properties", "statusMessage"):
         child = value.get(key)
-        if key == "details" and isinstance(child, list):
-            for detail in child:
-                details = list(_structured_errors(detail, rules))
-                yield from details or [DeploymentFailure(_STOP)]
-        elif isinstance(child, (dict, list)):
+        if child is None or (key == "details" and child == []):
+            continue
+        if key == "properties":
             yield from _structured_errors(child, rules)
-        elif key == "statusMessage" and isinstance(child, str):
-            yield from _output_errors(child, rules)
+            continue
+        for payload in child if isinstance(child, list) and child else (child,):
+            evidence = list(
+                _output_errors(payload, rules)
+                if isinstance(payload, str)
+                else _structured_errors(payload, rules)
+            )
+            yield from evidence or [DeploymentFailure(_STOP)]
 
 
 def _structured_errors(value: object, rules: _Rules) -> Iterator[DeploymentFailure]:
