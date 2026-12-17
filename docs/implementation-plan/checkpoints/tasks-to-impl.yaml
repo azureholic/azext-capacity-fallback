@@ -240,7 +240,7 @@ tasks:
 pending_tasks:
   - task_id: T009
     description: "Expand ranked placement candidates using reviewed zone enumeration rules"
-    blocked_by: ["D04"]
+    blocked_by: []
 untracked_changes: []
 validation:
   passed: true

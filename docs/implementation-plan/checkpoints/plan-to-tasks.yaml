@@ -20,7 +20,7 @@
     {"id": "D01", "description": "Quota stop/fallback default and automatic escalation draft policy", "directly_blocks": ["T019"]},
     {"id": "D02", "description": "Project licensing, repository home, publication ownership and optional distribution channel", "directly_blocks": ["T039"]},
     {"id": "D03", "description": "Accept or explicitly defer external log-schema alignment before contract freeze", "directly_blocks": ["T039"]},
-    {"id": "D04", "description": "Size-specific zone enumeration, minimum count and supersets-last ordering", "directly_blocks": ["T009"]},
+    {"id": "D04", "description": "Resolved: per-size zone combinations ordered by ascending cardinality then numeric lexicographic tuples, preserving fallbackOrder", "directly_blocks": []},
     {"id": "D05", "description": "Canonical Azure DevOps template path and optional compatibility template", "directly_blocks": ["T024"]},
     {"id": "D06", "description": "Provider cleanup operations and trustworthy failed-attempt ownership evidence", "directly_blocks": ["T021"]},
     {"id": "D07", "description": "Multi-zone probe quantities, release/failure lifecycle and unsupported outcomes", "directly_blocks": ["T029"]},
@@ -70,7 +70,7 @@
         {
           "item_id": "2.2", "description": "Deterministic candidate and zone expansion",
           "tasks": [
-            {"task_id": "T009", "description": "Implement configurable ranked candidate/zone expansion inside residency boundaries", "status": "pending", "depends_on": ["T004", "T007"], "blocked_by": ["D04"]},
+            {"task_id": "T009", "description": "Implement configurable ranked candidate/zone expansion inside residency boundaries", "status": "pending", "depends_on": ["T004", "T007"], "blocked_by": []},
             {"task_id": "T010", "description": "Test zone-specific order, alternate fallback order and seeded residency/determinism", "status": "pending", "depends_on": ["T009"], "blocked_by": []}
           ]
         },

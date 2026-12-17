@@ -218,8 +218,16 @@ and [subscription locations](https://learn.microsoft.com/en-us/rest/api/resource
 ### 6.3 Zones
 
 - `mode: none` → one zone-set: regional (no zones).
-- `mode: any, count: N` → generate zone-sets from the size's *unrestricted* logical zones in that region; prefer sets that are a superset of earlier-tried sets last. If fewer than N unrestricted zones exist → `ZONES_INSUFFICIENT`.
+- `mode: any, count: N` → for each size, generate zone-sets from that
+  size's *unrestricted* logical zones in that region. Enumerate combinations
+  by ascending set size, starting at N and continuing through all available
+  zones, then sort combinations of equal size by ascending logical-zone tuples
+  (numeric lexicographic order). This tries minimum-size sets first and any
+  strict supersets later. Each size uses its own unrestricted-zone set. If
+  fewer than N unrestricted zones exist → `ZONES_INSUFFICIENT`.
 - `mode: explicit` → single zone-set; still validated against restrictions.
+- Enumerate region, size, and zone-set dimensions according to the plan's
+  `fallbackOrder`; the ordering rule above applies to zone sets for each size.
 - Always record the **logical→physical mapping** for the subscription in the decision log, so cross-subscription alignment issues are visible. Never assume zone 1 is the same physical zone across subscriptions.
 
 ### 6.4 Result
