@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 from unittest import TestCase
 
-from test_extension import ExtensionContractHelpers
+from azext_capacity_fallback.tests.latest.test_extension import ExtensionContractHelpers
 
 
 def decision_log(outcome="deployed"):

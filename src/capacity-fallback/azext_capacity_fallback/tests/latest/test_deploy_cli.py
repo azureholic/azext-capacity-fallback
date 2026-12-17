@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import TestCase
 from zipfile import ZipFile
 
-from test_extension import ExtensionContractHelpers
+from azext_capacity_fallback.tests.latest.test_extension import ExtensionContractHelpers
 
 
 SUBSCRIPTION = "11111111-1111-4111-8111-111111111111"
