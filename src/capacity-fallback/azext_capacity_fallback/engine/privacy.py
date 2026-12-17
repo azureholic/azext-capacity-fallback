@@ -6,18 +6,12 @@ from collections.abc import Mapping
 
 
 _REDACTED = "[REDACTED]"
-_SECRET_KEYS = {
-    "accountkey",
-    "accesskey",
-    "apikey",
-    "authorization",
-    "clientsecret",
-    "credential",
-    "password",
-    "secret",
-    "sharedaccesssignature",
-    "token",
-}
+_AUTHORIZATION_NAME = r"(?:proxy[_-]?)?authorization"
+_SECRET_FIELD_NAME = (
+    r"(?:access|account|api)[_-]?key|shared[_-]?access[_-]?signature|"
+    r"[\w-]*(?:credentials?|password|secret|token)"
+)
+_SECRET_KEY = re.compile(rf"(?:{_AUTHORIZATION_NAME}|{_SECRET_FIELD_NAME})")
 _IDENTIFIER_KEYS = {
     "customer",
     "customerid",
@@ -35,12 +29,13 @@ _IDENTIFIER_KEYS = {
 }
 _BEARER_TOKEN = re.compile(r"""(?i)\bBearer\s+[^\s"',;]+""")
 _QUOTED_VALUE = r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
+# Unquoted authorization headers can contain a scheme and multiple credential tokens.
 _SECRET_FIELD = re.compile(
-    r"""(?i)((?<![\w-])["']?(?:"""
-    r"""(?:access|account|api)[_-]?key|authorization|client[_-]?secret|"""
-    r"""password|(?:access[_-]?|refresh[_-]?)?token|secret|shared[_-]?access[_-]?signature"""
-    r""")["']?\s*[:=]\s*)"""
-    rf"""(?:{_QUOTED_VALUE}|(?:Bearer\s+)?[^\s,;]+)"""
+    rf"""(?i)(?<![\w-])(?:"""
+    rf"""(?P<header>["']?{_AUTHORIZATION_NAME}["']?[ \t]*[:=][ \t]*)"""
+    rf"""(?:\s*{_QUOTED_VALUE}|[^ \t\r\n][^\r\n]*)|"""
+    rf"""(?P<field>["']?(?:{_SECRET_FIELD_NAME})["']?\s*[:=]\s*)"""
+    rf"""(?:{_QUOTED_VALUE}|(?:Bearer[ \t]+)?[^\s,;]+))"""
 )
 _SAS_QUERY_SIGNATURE = re.compile(r"""(?i)([?&](?:amp;)?sig=)[^&#\s"'<>]+""")
 _RESOURCE_NAME_IN_PROSE = re.compile(
@@ -70,7 +65,7 @@ def subscription_hash(subscription_id: str) -> str:
 
 def sanitize_text(value: str) -> str:
     """Redact credential-shaped text without changing ordinary diagnostic text."""
-    value = _SECRET_FIELD.sub(lambda match: match.group(1) + _REDACTED, value)
+    value = _SECRET_FIELD.sub(lambda match: (match["header"] or match["field"]) + _REDACTED, value)
     value = _SAS_QUERY_SIGNATURE.sub(lambda match: match.group(1) + _REDACTED, value)
     return _BEARER_TOKEN.sub("Bearer " + _REDACTED, value)
 
@@ -92,7 +87,7 @@ def sanitize_command_output(value: str, *, include_identifiers: bool = False) ->
 def sanitize_value(value: object, *, include_identifiers: bool = False, key: str = "") -> object:
     """Recursively redact identifier fields and always redact secret fields."""
     normalized_key = re.sub(r"[^a-z0-9]", "", key.casefold())
-    if normalized_key in _SECRET_KEYS or normalized_key.endswith(("secret", "token")):
+    if _SECRET_KEY.fullmatch(normalized_key):
         return _REDACTED
     if normalized_key in _IDENTIFIER_KEYS and not include_identifiers:
         return _REDACTED

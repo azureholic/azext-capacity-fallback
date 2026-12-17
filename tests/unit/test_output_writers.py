@@ -255,10 +255,14 @@ class OutputWriterTests(unittest.TestCase):
                 "tenantId": "sensitive-tenant",
                 "resourceName": "sensitive-resource",
                 "clientSecret": "sensitive-secret",
+                "adminPassword": "synthetic-password",
+                "proxyAuthorization": "Basic synthetic-credential",
                 "ordinary": "Authorization: Bearer abc123",
             }
         )
         self.assertEqual(value["tenantId"], "[REDACTED]")
         self.assertEqual(value["resourceName"], "[REDACTED]")
         self.assertEqual(value["clientSecret"], "[REDACTED]")
+        self.assertEqual(value["adminPassword"], "[REDACTED]")
+        self.assertEqual(value["proxyAuthorization"], "[REDACTED]")
         self.assertNotIn("abc123", sanitize_text("Bearer abc123"))

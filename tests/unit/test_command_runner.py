@@ -126,6 +126,43 @@ class CommandRunnerTests(unittest.TestCase):
                 self.assertIn("EndpointSuffix=example.test", diagnostics)
                 self.assertIn("sig=[REDACTED]&sv=example", diagnostics)
 
+    def test_redacts_password_and_credential_field_variants_in_both_identifier_modes(self):
+        stdout = json.dumps({
+            "details": {
+                "adminPassword": "SYNTHETIC_CAMEL_CASE",
+                "administratorLoginPassword": "SYNTHETIC_DATABASE_PASSWORD",
+                "credential": "SYNTHETIC_CREDENTIAL",
+            },
+            "status": "Failed",
+        })
+        stderr = "admin_password='SYNTHETIC_SNAKE_CASE with spaces'"
+        result = CommandResult(1, stdout, stderr)
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                diagnostics = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                self.assertNotIn("SYNTHETIC_", diagnostics)
+                self.assertIn("admin_password=[REDACTED]", diagnostics)
+                self.assertIn('"status": "Failed"', diagnostics)
+
+    def test_redacts_complete_authorization_headers_in_both_identifier_modes(self):
+        result = CommandResult(
+            1, '{"Authorization": "Basic Zml4dHVyZTp0ZXN0LXBhc3M=", "status": 401}',
+            "Authorization: bAsIc Zml4dHVyZTp0ZXN0LXBhc3M=\n"
+            "Proxy-Authorization: Basic Zml4dHVyZTpwcm94eS1wYXNz\n"
+            'Authorization: Digest username="synthetic", response="synthetic-response"\n'
+            'WWW-Authenticate: Basic realm="example"',
+        )
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                self.assertEqual(
+                    result.redacted_diagnostics(include_identifiers=include_identifiers),
+                    "stderr: Authorization: [REDACTED]\n"
+                    "Proxy-Authorization: [REDACTED]\n"
+                    "Authorization: [REDACTED]\n"
+                    'WWW-Authenticate: Basic realm="example"\n'
+                    'stdout: {"Authorization": [REDACTED], "status": 401}',
+                )
+
     def test_redacts_resource_names_in_prose_unless_identifiers_are_enabled(self):
         result = CommandResult(
             1, 'Resource "private-vm" does not exist.',

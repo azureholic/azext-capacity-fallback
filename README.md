@@ -81,7 +81,8 @@ meanings.
 - Fallback never selects a region outside `residency.allowedRegions`.
 - Subscription, tenant, workload, and resource identifiers are redacted or
   hashed by default. `--include-identifiers` is an explicit opt-in and never
-  reveals credentials, tokens, or secrets.
+  reveals credentials, tokens, or secrets. Diagnostic password fields and
+  authorization headers are redacted in either mode.
 - Failed-attempt cleanup is not implemented; deployments leave resources in
   place. Only `onFailedAttempt: leave` is accepted; delete-mode plans fail
   validation.
