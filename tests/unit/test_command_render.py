@@ -72,6 +72,15 @@ class CommandRenderingTests(unittest.TestCase):
 
         self.assertEqual(rendered, ("--zones", "", "--json-zones", "[]"))
 
+    def test_removes_parser_retained_separator_from_command_remainder(self):
+        rendered = render_command(
+            ["--", "deploy", "argument with spaces"],
+            plan(),
+            Candidate("region-a", "size-a", ()),
+        )
+
+        self.assertEqual(rendered, ("deploy", "argument with spaces"))
+
     def test_parameter_file_mode_only_substitutes_configured_file_path(self):
         rendered = render_command(
             ["deploy", "--parameters", "{{paramsFile}}"],

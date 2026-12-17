@@ -1,0 +1,157 @@
+"""Tests for safe subprocess execution and child-output diagnostics."""
+
+import json
+import io
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from types import SimpleNamespace
+
+from azext_capacity_fallback.engine.command import (
+    CommandExecutionError,
+    CommandRenderError,
+    render_command,
+    run_command,
+)
+
+
+def plan():
+    return {
+        "regions": ["region-a"],
+        "residency": {"allowedRegions": ["region-a"]},
+        "sizes": ["size-a"],
+        "regionOverrides": {"region-a": {"resourceGroup": "explicit-rg"}},
+    }
+
+
+def candidate(zones):
+    return SimpleNamespace(region="region-a", size="size-a", zones=zones)
+
+
+class CommandRunnerTests(unittest.TestCase):
+    def test_captures_exit_code_and_both_streams_without_writing_to_parent_stdout(self):
+        command = [
+            sys.executable,
+            "-c",
+            (
+                "import sys; print('child stdout'); "
+                "print('child stderr', file=sys.stderr); sys.exit(7)"
+            ),
+        ]
+
+        parent_stdout = io.StringIO()
+        parent_stderr = io.StringIO()
+        with redirect_stdout(parent_stdout), redirect_stderr(parent_stderr):
+            result = run_command(command)
+
+        self.assertEqual(result.returncode, 7)
+        self.assertEqual(result.stdout, "child stdout\n")
+        self.assertEqual(result.stderr, "child stderr\n")
+        self.assertEqual(parent_stdout.getvalue(), "")
+        self.assertEqual(parent_stderr.getvalue(), "")
+        self.assertEqual(
+            result.redacted_diagnostics(),
+            "stderr: child stderr\nstdout: child stdout",
+        )
+
+    def test_passes_shell_metacharacters_as_literal_arguments(self):
+        literal = "&& echo this must remain data"
+        result = run_command(
+            [
+                sys.executable,
+                "-c",
+                "import sys; print(sys.argv[1])",
+                literal,
+            ]
+        )
+
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, literal + "\n")
+
+    def test_redacts_identifiers_and_secrets_only_in_diagnostic_view(self):
+        payload = {
+            "subscriptionId": "11111111-1111-4111-8111-111111111111",
+            "tenantId": "tenant-private",
+            "resourceGroupName": "rg-private",
+            "name": "vm-private",
+            "resourcePath": (
+                "/subscriptions/11111111-1111-4111-8111-111111111111/"
+                "resourceGroups/rg-private/providers/Microsoft.Compute/virtualMachines/vm-private"
+            ),
+            "token": "token-private",
+            "message": "Bearer bearer-private",
+        }
+        code = "import json,sys; print(json.dumps(json.loads(sys.argv[1])))"
+        result = run_command([sys.executable, "-c", code, json.dumps(payload)])
+        diagnostics = result.redacted_diagnostics()
+
+        self.assertEqual(json.loads(result.stdout), payload)
+        for identifier in (
+            "11111111-1111-4111-8111-111111111111",
+            "tenant-private",
+            "rg-private",
+            "vm-private",
+        ):
+            self.assertNotIn(identifier, diagnostics)
+        self.assertNotIn("token-private", diagnostics)
+        self.assertNotIn("bearer-private", diagnostics)
+        self.assertIn("tenant-private", result.redacted_diagnostics(include_identifiers=True))
+        self.assertNotIn("token-private", result.redacted_diagnostics(include_identifiers=True))
+        self.assertNotIn("token-private", repr(result))
+
+    def test_runs_rendered_regional_overrides_and_parameter_file_with_local_processes(self):
+        selected_plan = plan()
+        regional = render_command(
+            [
+                sys.executable,
+                "-c",
+                "import json,sys; print(json.dumps(sys.argv[1:]))",
+                "zones={{zones}}",
+                "zonesJson={{zones:json}}",
+                "resourceGroup={{region.resourceGroup}}",
+            ],
+            selected_plan,
+            candidate(()),
+        )
+        regional_result = run_command(regional)
+        self.assertEqual(
+            json.loads(regional_result.stdout),
+            ["zones=", "zonesJson=[]", "resourceGroup=explicit-rg"],
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            params_path = Path(directory) / "azcap.parameters.json"
+            params_path.write_text('{"location":"region-a","zones":[]}', encoding="utf-8")
+            params_plan = {
+                **selected_plan,
+                "outputs": {"paramsFile": str(params_path)},
+            }
+            file_command = render_command(
+                [
+                    sys.executable,
+                    "-c",
+                    "import pathlib,sys; print(pathlib.Path(sys.argv[1]).read_text())",
+                    "{{paramsFile}}",
+                ],
+                params_plan,
+                candidate(()),
+                params_file_mode=True,
+            )
+            file_result = run_command(file_command)
+
+        self.assertEqual(file_result.returncode, 0)
+        self.assertEqual(file_result.stdout, '{"location":"region-a","zones":[]}\n')
+
+    def test_missing_executable_and_missing_command_fail_explicitly(self):
+        with self.assertRaisesRegex(CommandExecutionError, "Could not start"):
+            run_command(["azcap-command-that-does-not-exist"])
+        with self.assertRaisesRegex(CommandRenderError, "command is required"):
+            run_command([])
+        with self.assertRaisesRegex(CommandRenderError, "command is required"):
+            run_command(["--"])
+
+
+if __name__ == "__main__":
+    unittest.main()

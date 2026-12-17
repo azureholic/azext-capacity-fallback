@@ -69,13 +69,16 @@ class CliHandlerTests(TestCase):
             preflight(None, path)
         self.assertEqual(raised.exception.code, 21)
         with self.assertRaises(SystemExit) as raised:
-            deploy(None, path, command=["echo", "deployment"])
+            deploy(None, path, command=["--", "echo", "deployment"])
         self.assertEqual(raised.exception.code, 21)
 
     def test_deploy_requires_wrapped_command(self):
         path = self.plan_path(valid_plan())
         with self.assertRaises(SystemExit) as raised:
             deploy(None, path)
+        self.assertEqual(raised.exception.code, 2)
+        with self.assertRaises(SystemExit) as raised:
+            deploy(None, path, command=["--"])
         self.assertEqual(raised.exception.code, 2)
 
     def test_explicit_subscription_conflict_is_exit_two(self):

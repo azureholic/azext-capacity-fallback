@@ -38,6 +38,24 @@ _SECRET_VALUE = re.compile(
     r"password|authorization|api[_-]?key)\b(\s*[:=]\s*)"
     r"(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)"
 )
+_COMMAND_SECRET_FIELD = re.compile(
+    r"""(?i)(["']?(?:access[_-]?key|api[_-]?key|authorization|client[_-]?secret|"""
+    r"""password|refresh[_-]?token|secret|token)["']?\s*[:=]\s*)"""
+    r"""(?:"[^"]*"|'[^']*'|[^\s,;]+)"""
+)
+_COMMAND_IDENTIFIER_FIELD = re.compile(
+    r"""(?i)(["']?(?:customer(?:[_-]?(?:id|name))?|id|name|resource[_-]?group"""
+    r"""(?:[_-]?(?:id|name))?|resource[_-]?(?:id|name)|scope|subscription[_-]?id|"""
+    r"""target|tenant(?:[_-]?(?:id|name))?|workload)["']?\s*[:=]\s*)"""
+    r"""(?:"[^"]*"|'[^']*'|[^\s,;]+)"""
+)
+_ARM_RESOURCE_ID = re.compile(
+    r"""(?i)/subscriptions/[^/\s"']+(?:/resourceGroups/[^/\s"']+)?"""
+    r"""/providers/[^/\s"']+(?:/[^/\s"']+)*"""
+)
+_UUID = re.compile(
+    r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b"
+)
 
 
 def subscription_hash(subscription_id: str) -> str:
@@ -50,6 +68,23 @@ def sanitize_text(value: str) -> str:
     """Redact credential-shaped text without changing ordinary diagnostic text."""
     value = _BEARER_TOKEN.sub("Bearer " + _REDACTED, value)
     return _SECRET_VALUE.sub(lambda match: match.group(1) + match.group(2) + _REDACTED, value)
+
+
+def sanitize_command_output(value: str, *, include_identifiers: bool = False) -> str:
+    """Redact secrets always and child-process identifiers unless explicitly opted in."""
+    value = sanitize_text(value)
+    value = _COMMAND_SECRET_FIELD.sub(
+        lambda match: match.group(1) + _REDACTED,
+        value,
+    )
+    if include_identifiers:
+        return value
+    value = _ARM_RESOURCE_ID.sub(_REDACTED, value)
+    value = _COMMAND_IDENTIFIER_FIELD.sub(
+        lambda match: match.group(1) + _REDACTED,
+        value,
+    )
+    return _UUID.sub(_REDACTED, value)
 
 
 def sanitize_value(value: object, *, include_identifiers: bool = False, key: str = "") -> object:

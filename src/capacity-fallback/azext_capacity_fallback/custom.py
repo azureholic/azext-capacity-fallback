@@ -7,6 +7,7 @@ from knack.util import CLIError
 from knack.log import get_logger
 
 from .engine.candidates import CandidateError
+from .engine.command import CommandRenderError, normalize_command
 from .engine.plan import PlanError, PlanReadError, load_plan
 from .engine.output import (
     DecisionOptions,
@@ -165,8 +166,10 @@ def deploy(
 ):  # pylint: disable=unused-argument
     """Validate deployment command arguments before the runner is implemented."""
     _validate_plan(plan, subscription)
-    if not command:
-        logger.error("A wrapped deployment command is required after '--'.")
+    try:
+        normalize_command(command)
+    except CommandRenderError as error:
+        logger.error("Invalid wrapped deployment command: %s", error)
         raise SystemExit(2)
     _unavailable("deploy")
 

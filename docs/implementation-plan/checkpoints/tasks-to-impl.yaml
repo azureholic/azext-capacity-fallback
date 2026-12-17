@@ -4,10 +4,10 @@ metadata:
   last_updated: "2026-12-17"
 summary:
   total_tasks: 41
-  completed_tasks: 18
+  completed_tasks: 19
   in_progress_tasks: 0
-  pending_tasks: 23
-  completion_percentage: 43.9
+  pending_tasks: 22
+  completion_percentage: 46.3
 tasks:
   - task_id: T000
     description: "Build and verify the development wheel scaffold"
@@ -367,6 +367,30 @@ tasks:
         skipped: 0
         failures: []
       notes: "Python syntax checks passed. The full offline suite could not run because the system Python lacks Azure CLI dependencies and package installation was blocked by network DNS failure."
+    upstream_trace:
+      plan_item: "3.2"
+      requirements: ["REQ-010", "REQ-013", "REQ-015", "REQ-026"]
+  - task_id: T018
+    description: "Execute wrapped commands without a shell and redact diagnostics"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/command.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/privacy.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/custom.py"
+        - file: "tests/unit/test_command_runner.py"
+        - file: "tests/unit/test_command_render.py"
+        - file: "tests/unit/test_cli_handlers.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/tests/latest/test_deploy_cli.py"
+        - file: "docs/implementation-plan/plan.md"
+    verification:
+      test_results:
+        command: "Azure CLI bundled Python 3.14 unittest discovery for test_command_render.py and test_command_runner.py"
+        passed: 10
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Local commands verified literal argv handling, captured exit/stdout/stderr, no output streaming, redaction, regional overrides, empty zones, and parameter-file paths. The actual Azure CLI remainder contract was added but could not run locally because jsonschema was unavailable and the configured package feed could not resolve."
     upstream_trace:
       plan_item: "3.2"
       requirements: ["REQ-010", "REQ-013", "REQ-015", "REQ-026"]

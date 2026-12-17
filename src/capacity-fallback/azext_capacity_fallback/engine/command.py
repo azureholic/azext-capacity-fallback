@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
+
+from .privacy import sanitize_command_output
 
 if TYPE_CHECKING:
     from .candidates import PlacementCandidate
@@ -19,6 +23,65 @@ _PARAMETER_KEYS = {"location", "vmSize", "zones"}
 
 class CommandRenderError(ValueError):
     """A command template references unavailable or unsupported values."""
+
+
+class CommandExecutionError(RuntimeError):
+    """A wrapped process could not be started."""
+
+
+@dataclass(frozen=True)
+class CommandResult:
+    """Captured child-process outcome; raw streams remain separate from diagnostics."""
+
+    returncode: int
+    stdout: str = field(repr=False)
+    stderr: str = field(repr=False)
+
+    def redacted_diagnostics(self, *, include_identifiers: bool = False) -> str:
+        """Return sanitized child output without altering the captured streams."""
+        parts = []
+        for label, output in (("stderr", self.stderr), ("stdout", self.stdout)):
+            diagnostic = sanitize_command_output(
+                output,
+                include_identifiers=include_identifiers,
+            ).rstrip("\r\n")
+            if diagnostic:
+                parts.append(f"{label}: {diagnostic}")
+        return "\n".join(parts)
+
+
+def normalize_command(command: Sequence[str]) -> tuple[str, ...]:
+    """Validate a command remainder and remove argparse's retained '--' marker."""
+    if (
+        not command
+        or isinstance(command, str)
+        or not isinstance(command[0], str)
+        or not all(isinstance(argument, str) for argument in command)
+    ):
+        raise CommandRenderError("A non-empty deployment command is required after '--'.")
+    arguments = tuple(command)
+    if arguments[0] == "--":
+        arguments = arguments[1:]
+    if not arguments or not arguments[0]:
+        raise CommandRenderError("A non-empty deployment command is required after '--'.")
+    return arguments
+
+
+def run_command(command: Sequence[str]) -> CommandResult:
+    """Run only the supplied argument vector, capturing both output streams."""
+    arguments = normalize_command(command)
+    try:
+        result = subprocess.run(
+            arguments,
+            check=False,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            shell=False,
+        )
+    except OSError:
+        raise CommandExecutionError("Could not start the wrapped deployment command.") from None
+    return CommandResult(result.returncode, result.stdout, result.stderr)
 
 
 def _format_override(value: object) -> str:
@@ -78,17 +141,14 @@ def render_command(
     params_file_mode: bool = False,
 ) -> tuple[str, ...]:
     """Substitute supported values while preserving each command argument boundary."""
+    arguments = normalize_command(command)
     if (
-        not command
-        or isinstance(command, str)
-        or not isinstance(command[0], str)
-        or not command[0]
+        candidate.region not in plan["regions"]
+        or candidate.region not in plan["residency"]["allowedRegions"]
     ):
-        raise CommandRenderError("A non-empty deployment command is required after '--'.")
-    if not all(isinstance(argument, str) for argument in command):
-        raise CommandRenderError("A non-empty deployment command is required after '--'.")
-    if candidate.region not in plan["regions"] or candidate.region not in plan["residency"]["allowedRegions"]:
-        raise CommandRenderError("The selected command region is outside the plan's allowed placement.")
+        raise CommandRenderError(
+            "The selected command region is outside the plan's allowed placement."
+        )
     if candidate.size not in plan["sizes"]:
         raise CommandRenderError("The selected command VM size is outside the plan.")
     if candidate.zones is None:
@@ -111,7 +171,7 @@ def render_command(
             )
         return value
 
-    rendered = tuple(_PLACEHOLDER.sub(replace_match, argument) for argument in command)
+    rendered = tuple(_PLACEHOLDER.sub(replace_match, argument) for argument in arguments)
     if any("{{" in argument or "}}" in argument for argument in rendered):
         raise CommandRenderError("A command template contains an incomplete placeholder.")
     return rendered
