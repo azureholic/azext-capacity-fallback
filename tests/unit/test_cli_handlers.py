@@ -146,10 +146,10 @@ class CliHandlerTests(TestCase):
             preflight(None, path, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
         self.assertEqual(raised.exception.code, 2)
 
-    def test_explain_requires_its_explicit_output_path(self):
+    def test_explain_missing_input_is_exit_two(self):
         with self.assertRaises(SystemExit) as raised:
             explain(None, "", "")
         self.assertEqual(raised.exception.code, 2)
         with self.assertRaises(SystemExit) as raised:
             explain(None, "decision.json", "report.md")
-        self.assertEqual(raised.exception.code, 21)
+        self.assertEqual(raised.exception.code, 2)

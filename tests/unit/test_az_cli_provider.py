@@ -82,6 +82,12 @@ class AzCliProviderTests(unittest.TestCase):
         self.ctx.cloud.endpoints.active_directory_resource_id = "https://resource.example.test/"
         self.ctx.data = {"command": "capacity-fallback preflight"}
         self.request.side_effect = send_raw_request
+        self.enterContext(
+            patch(
+                "azure.cli.core.util.get_az_rest_user_agent",
+                return_value="offline-test-agent",
+            )
+        )
         profile = self.enterContext(patch("azure.cli.core._profile.Profile"))
         token = profile.return_value.get_raw_token
         token.return_value = (("Bearer", "offline-token", None), SUBSCRIPTION, None)
