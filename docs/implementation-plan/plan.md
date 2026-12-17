@@ -299,7 +299,7 @@ is a separate authorized operation.
 
 **Requirements:** REQ-023, REQ-025.
 
-- [ ] T037 [Plan:6.2] Complete `README.md`, `docs/concepts.md`, `docs/faq.md`, and `docs/reason-codes.md`; cover first-screen distinctions, `az capacity-fallback` commands/global formatting/exits, all reasons, schemas, residency, deferred cleanup/ODCR limitations, and integrations. Document direct-wheel install/source upgrades plus optional private/public indexes without promising name-based availability or changing caller configuration. Depends: T028, T032, T034.
+- [x] T037 [Plan:6.2] Complete `README.md`, `docs/concepts.md`, `docs/faq.md`, and `docs/reason-codes.md`; cover first-screen distinctions, `az capacity-fallback` commands/global formatting/exits, all reasons, schemas, residency, deferred cleanup/ODCR limitations, and integrations. Document direct-wheel install/source upgrades plus optional private/public indexes without promising name-based availability or changing caller configuration. Depends: T028, T032, T034. Verified against current command handlers, reason codes, and v1 scope decisions; documentation-only change.
 - [ ] T038 [Plan:6.2] Add `src/capacity-fallback/azext_capacity_fallback/tests/latest/test_help.py` and update `docs/faq.md` after exercising help and offline/MockProvider examples; verify placeholders, global output/query, wrapped `--` arguments, explicit Markdown-file output, and exact process exits. Examples must contain no secrets and distinguish `az` from `azd`. Depends: T035, T037.
 
 #### 6.3 Contract freeze and v1 package readiness

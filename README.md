@@ -120,11 +120,13 @@ does not change the caller's extension index.
 The implementation follows the [specification](docs/capacity-fallback-spec.md)
 and [task plan](docs/implementation-plan/plan.md): a native Azure CLI command
 layer over a pure Python planning and fallback engine, with Azure access behind
-`IAzureCapacityProvider`. Remaining work includes CI coverage for integrations,
-broader acceptance and sandbox tests, complete operator documentation, and
-release preparation. Cleanup and ODCR probes are deferred for v1; open
-decisions are tracked in the plan and must not be silently treated as
-requirements.
+`IAzureCapacityProvider`. Remaining work includes broader acceptance and
+sandbox tests, and release preparation. Cleanup and
+ODCR probes are deferred for v1; open decisions are tracked in the plan and
+must not be silently treated as requirements.
+
+For terminology and the v1 security boundaries, see
+[Concepts](docs/concepts.md) and [FAQ](docs/faq.md).
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and
 [repository instructions](.github/copilot-instructions.md) before contributing.
