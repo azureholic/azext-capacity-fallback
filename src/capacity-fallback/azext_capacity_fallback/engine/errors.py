@@ -78,6 +78,19 @@ def _classify_code(code: str, message: str, rules: _Rules) -> DeploymentFailure:
     return rules.codes.get(key, DeploymentFailure(_STOP))
 
 
+def _explicit_errors(value: object, rules: _Rules) -> Iterator[DeploymentFailure]:
+    if isinstance(value, list) and value:
+        for item in value:
+            yield from _explicit_errors(item, rules)
+        return
+    if isinstance(value, dict) and value.get("type") == "diagnostic":
+        diagnostic = value.get("diagnostic")
+        if isinstance(diagnostic, dict) and diagnostic.get("severity") in ("info", "warning"):
+            return
+    evidence = list(_output_errors(value, rules) if isinstance(value, str) else _structured_errors(value, rules))
+    yield from evidence or [DeploymentFailure(_STOP)]
+
+
 def _nested_errors(value: dict[str, object], rules: _Rules) -> Iterator[DeploymentFailure]:
     for key in ("error", "details", "innererror", "innerError", "properties", "statusMessage"):
         child = value.get(key)
@@ -85,20 +98,14 @@ def _nested_errors(value: dict[str, object], rules: _Rules) -> Iterator[Deployme
             continue
         if key == "properties":
             yield from _structured_errors(child, rules)
-            continue
-        for payload in child if isinstance(child, list) and child else (child,):
-            evidence = list(
-                _output_errors(payload, rules)
-                if isinstance(payload, str)
-                else _structured_errors(payload, rules)
-            )
-            yield from evidence or [DeploymentFailure(_STOP)]
+        else:
+            yield from _explicit_errors(child, rules)
 
 
 def _structured_errors(value: object, rules: _Rules) -> Iterator[DeploymentFailure]:
     if isinstance(value, list):
         for item in value:
-            yield from _structured_errors(item, rules)
+            yield from _explicit_errors(item, rules)
         return
     if not isinstance(value, dict):
         return

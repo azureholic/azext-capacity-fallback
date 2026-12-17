@@ -16,6 +16,8 @@ from jsonschema import Draft202012Validator, validators
 from yaml.events import AliasEvent
 from yaml.nodes import MappingNode, Node
 
+from .paths import paths_alias
+
 
 _ENV_REFERENCE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 JsonValue: TypeAlias = "str | int | float | bool | None | list[JsonValue] | dict[str, JsonValue]"
@@ -182,12 +184,7 @@ def _validate_output_destinations(outputs: Outputs, request_draft_path: str | No
     destinations = [(name, path) for name, path in configured if path is not None]
     for (left_name, left_path), (right_name, right_path) in combinations(destinations, 2):
         try:
-            left = Path(left_path).resolve()
-            right = Path(right_path).resolve()
-            same_destination = left == right or left.samefile(right)
-        except FileNotFoundError:
-            # Distinct output paths need not already exist.
-            continue
+            same_destination = paths_alias(Path(left_path), Path(right_path))
         except (OSError, RuntimeError, ValueError):
             raise PlanError(f"Could not compare {left_name} and {right_name}.") from None
         if same_destination:

@@ -193,6 +193,18 @@ class ErrorClassifierTests(unittest.TestCase):
                 payload = {"error": {**error, field: [{"code": "AllocationFailed"}, {}]}}
                 self.assertEqual(classify_failure(stderr=json.dumps(payload)), DeploymentFailure("STOP"))
 
+    def test_error_arrays_stop_for_unknown_entries_but_not_informational_diagnostics(self):
+        capacity = {"code": "AllocationFailed"}
+        warning = {"type": "diagnostic", "diagnostic": {"severity": "warning", "summary": "Informational only"}}
+        for entries, expected in (
+            ([capacity, {"message": "Unidentified failure"}], DeploymentFailure("STOP")),
+            ([capacity, warning], DeploymentFailure("CAPACITY", "AllocationFailed")),
+        ):
+            payload = json.dumps(entries)
+            for output in (payload, json.dumps({"properties": {"statusMessage": payload}})):
+                with self.subTest(output=output):
+                    self.assertEqual(classify_failure(stderr=output), expected)
+
     def test_missing_unknown_or_ambiguous_evidence_stops(self):
         for text in (
             "",

@@ -150,6 +150,30 @@ class ExplainFileTests(unittest.TestCase):
             with self.assertRaisesRegex(ExplainOutputError, "Could not write"):
                 write_explanation(str(log_path), directory)
 
+    def test_report_cannot_overwrite_the_decision_log_through_a_path_alias(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log_path = Path(directory) / "decision.json"
+            original = json.dumps(decision_log())
+            for kind in ("same path", "hard link", "symlink"):
+                with self.subTest(kind=kind):
+                    log_path.write_text(original, encoding="utf-8")
+                    destination = Path(directory) / "report.md"
+                    if kind == "same path":
+                        destination = log_path
+                    elif kind == "hard link":
+                        destination.hardlink_to(log_path)
+                    else:
+                        destination = Path(directory) / "linked-report.md"
+                        try:
+                            destination.symlink_to(log_path)
+                        except OSError as error:
+                            if getattr(error, "winerror", None) != 1314:
+                                raise
+                            self.skipTest("Creating symlinks requires additional Windows privileges")
+                    with self.assertRaisesRegex(ExplainError, "must have distinct paths"):
+                        write_explanation(str(log_path), str(destination))
+                    self.assertEqual(log_path.read_text(encoding="utf-8"), original)
+
 
 if __name__ == "__main__":
     unittest.main()

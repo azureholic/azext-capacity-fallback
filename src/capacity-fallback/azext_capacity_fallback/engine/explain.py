@@ -8,6 +8,7 @@ from typing import cast
 
 from .constants import CAPACITY_DISCLAIMER
 from .markdown import escape_markdown
+from .paths import paths_alias
 from .privacy import sanitize_command_output, sanitize_value
 
 
@@ -185,8 +186,14 @@ def write_explanation(log_path: str, markdown_path: str) -> dict[str, object]:
     if not markdown_path:
         raise ExplainError("A Markdown report destination is required.")
     decision = load_decision_log(log_path)
-    contents = render_decision_markdown(cast(Mapping[str, object], decision))
     destination = Path(markdown_path)
+    try:
+        same_destination = paths_alias(Path(log_path), destination)
+    except (OSError, RuntimeError, ValueError):
+        raise ExplainError("Could not compare the decision log and Markdown destination.") from None
+    if same_destination:
+        raise ExplainError("The decision log and Markdown destination must have distinct paths.")
+    contents = render_decision_markdown(cast(Mapping[str, object], decision))
     try:
         destination.write_text(contents, encoding="utf-8")
     except (OSError, UnicodeError):

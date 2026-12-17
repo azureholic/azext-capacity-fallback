@@ -79,8 +79,10 @@ module directly. Wrapped `.cmd` and `.bat` launchers are rejected because
 Windows can run them through a shell.
 Use `--query location --output tsv` to select one
 field from a structured command result. The explain command is offline and
-writes Markdown only to the explicit `--markdown-file` path; its metadata
-remains available to Azure CLI output and query options.
+writes Markdown only to the explicit `--markdown-file` path. It rejects a
+destination that refers to the input decision log, including a symlink or
+hard link. Report metadata remains available to Azure CLI output and query
+options.
 
 ## How do I run the integrations?
 

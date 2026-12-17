@@ -374,7 +374,7 @@ template file; this syntax requires Bicep CLI 0.31.0 or later. See Microsoft's
 
 ### 9.2 `az capacity-fallback explain`
 
-Renders a decision log as Markdown (for PR comments, job summaries, or attaching to a quota/escalation request). Use an explicit `--markdown-file <path>` destination; return structured report metadata through normal Azure CLI output so Markdown does not conflict with `--output`/`--query`. This command is offline and must not require Azure login.
+Renders a decision log as Markdown (for PR comments, job summaries, or attaching to a quota/escalation request). Use an explicit `--markdown-file <path>` destination that does not identify the input decision log, even through a symlink or hard link. Return structured report metadata through normal Azure CLI output so Markdown does not conflict with `--output`/`--query`. This command is offline and must not require Azure login.
 
 ### 9.3 Escalation draft (optional, `--emit-request-draft`)
 
