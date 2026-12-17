@@ -4,10 +4,10 @@ metadata:
   last_updated: "2026-12-17"
 summary:
   total_tasks: 41
-  completed_tasks: 24
+  completed_tasks: 25
   in_progress_tasks: 0
-  pending_tasks: 17
-  completion_percentage: 58.5
+  pending_tasks: 16
+  completion_percentage: 61.0
 tasks:
   - task_id: T000
     description: "Build and verify the development wheel scaffold"
@@ -508,6 +508,31 @@ tasks:
     upstream_trace:
       plan_item: "3.3"
       requirements: ["REQ-007", "REQ-012", "REQ-013"]
+  - task_id: T025
+    description: "Add Bicep and Terraform placement adapters"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "docs/implementation-plan/plan.md"
+        - file: "examples/bicep/README.md"
+        - file: "examples/bicep/main.bicep"
+        - file: "examples/terraform/README.md"
+        - file: "examples/terraform/main.tf"
+        - file: "examples/terraform/preflight_external.py"
+        - file: "examples/terraform/variables.tf"
+        - file: "docs/implementation-plan/checkpoints/tasks-to-impl.yaml"
+    verification:
+      build_passed: true
+      test_results:
+        command: "Bicep CLI 0.42.1 build --stdout; terraform fmt -check -recursive examples\\terraform; Python py_compile for preflight_external.py"
+        passed: 3
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Bicep compiled successfully; Terraform formatting and Python syntax checks passed. The templates are placement-only and define no Azure resources. Terraform init -backend=false was attempted but registry.terraform.io DNS resolution failed, so no provider lock file was produced. No plan/apply or Azure operations were run."
+    upstream_trace:
+      plan_item: "4.2"
+      requirements: ["REQ-020"]
 pending_tasks:
 untracked_changes: []
 validation:
@@ -516,4 +541,5 @@ validation:
   warnings:
     - "The unfiltered tests/run_checks.py run on this Windows host exposed a pre-existing explain missing-log exit-code assertion mismatch and a child-socket guard failure during Winsock initialization; the bundled Python also ignores PYTHONPATH for child CLI processes."
     - "azdev style/linter could not run because azdev was missing and the configured package feed failed DNS resolution."
+    - "Terraform provider initialization for the new external data source could not resolve registry.terraform.io, so the example's provider lock file and terraform validate result are unavailable."
   blocking_issues: []

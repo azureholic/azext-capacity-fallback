@@ -244,7 +244,7 @@ against MockProvider in CI, and require the caller to handle authentication.
 
 **Requirements:** REQ-020.
 
-- [ ] T025 [US3] [Plan:4.2] Add `examples/bicep/main.bicep`, `examples/bicep/README.md`, `examples/terraform/main.tf`, `examples/terraform/variables.tf`, `examples/terraform/README.md`, and `examples/terraform/preflight_external.py`; demonstrate extension-generated parameters, explicit placement/region prerequisites, empty zones, wrapped deploy, and an external-data helper invoking `az capacity-fallback preflight` with no apply inside the data source. Depends: T014, T018, T020.
+- [x] T025 [US3] [Plan:4.2] Add `examples/bicep/main.bicep`, `examples/bicep/README.md`, `examples/terraform/main.tf`, `examples/terraform/variables.tf`, `examples/terraform/README.md`, and `examples/terraform/preflight_external.py`; demonstrate extension-generated parameters, explicit placement/region prerequisites, empty zones, wrapped deploy, and an external-data helper invoking `az capacity-fallback preflight` with no apply inside the data source. Depends: T014, T018, T020.
 - [ ] T026 [US3] [Plan:4.2] Add `tests/unit/test_iac_adapters.py` for parameter handoff, empty zones, overrides, Terraform's string-valued external-data stdout shape, and no deploy from a data source; run applicable Bicep build/Terraform formatting/local validation without plan/apply or remote state initialization. Depends: T025.
 
 #### 4.3 azd hook and adapter smoke checks
