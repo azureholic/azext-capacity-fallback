@@ -182,8 +182,13 @@ class DeployCommandContractTests(ExtensionContractHelpers, TestCase):
                     "backoffSeconds": 0,
                 },
             )
+            fallback_plan["outputs"]["paramsFile"] = str(working_directory / "candidate parameters.auto.tfvars.json")
+            observed_params = working_directory / "observed-params.jsonl"
             fallback_code = (
-                "import sys; region = sys.argv[1]; "
+                "import json,pathlib,sys; "
+                "params=json.loads(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8')); "
+                "pathlib.Path(sys.argv[2]).open('a', encoding='utf-8').write(json.dumps(params)+'\\n'); "
+                "region=params['location']; "
                 "sys.stderr.write('ERROR: (AllocationFailed) capacity unavailable\\n') "
                 "if region == 'region-a' else None; "
                 "raise SystemExit(1 if region == 'region-a' else 0)"
@@ -191,7 +196,8 @@ class DeployCommandContractTests(ExtensionContractHelpers, TestCase):
             fallback = invoke(
                 "fallback",
                 fallback_plan,
-                [sys.executable, "-c", fallback_code, "{{location}}"],
+                [sys.executable, "-c", fallback_code, "{{paramsFile}}", str(observed_params)],
+                options=("--params-file-mode",),
             )
             fallback_details = fallback.stdout + fallback.stderr
             fallback_decision_path = working_directory / "fallback.json"
@@ -215,6 +221,13 @@ class DeployCommandContractTests(ExtensionContractHelpers, TestCase):
             self.assertEqual(
                 [(item["region"], item["result"]) for item in deployment_attempts],
                 [("region-a", "failed"), ("region-b", "succeeded")],
+            )
+            self.assertEqual(
+                [json.loads(line) for line in observed_params.read_text(encoding="utf-8").splitlines()],
+                [
+                    {"location": "region-a", "vmSize": "Standard_D2s_v5", "zones": []},
+                    {"location": "region-b", "vmSize": "Standard_D2s_v5", "zones": []},
+                ],
             )
 
             blocked_environment = dict(environment)
@@ -292,3 +305,14 @@ class DeployCommandContractTests(ExtensionContractHelpers, TestCase):
                 ["region-a"],
             )
             self.assertNotIn("chosen", read_decision("stopped", "failed"))
+
+            launch_failed = invoke(
+                "launch-failed",
+                plan_payload("launch-failed"),
+                [str(working_directory / "missing-deployment-command.exe")],
+                options=("--skip-preflight",),
+            )
+            self.assertEqual(launch_failed.returncode, 21, launch_failed.stdout + launch_failed.stderr)
+            self.assertEqual(launch_failed.stdout, "")
+            self.assertIn("Deployment pre-flight or execution failed", launch_failed.stderr)
+            self.assertFalse((working_directory / "launch-failed.json").exists())
