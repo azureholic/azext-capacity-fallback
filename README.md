@@ -86,7 +86,8 @@ meanings.
   [Azure Storage key collections](https://learn.microsoft.com/en-us/rest/api/storagerp/storage-accounts/list-keys)
   and Terraform outputs marked sensitive. When a secret's end cannot be
   determined, the rest of that diagnostic text is omitted. Identifier
-  redaction covers ARM scopes and also applies inside encoded JSON.
+  redaction covers ARM scopes, quoted resource names, and command options
+  such as `--resource-group`, including inside encoded JSON.
 - Failed-attempt cleanup is not implemented; deployments leave resources in
   place. Only `onFailedAttempt: leave` is accepted; delete-mode plans fail
   validation.

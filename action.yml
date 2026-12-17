@@ -46,6 +46,7 @@ runs:
         from pathlib import Path
         import re
         import secrets
+        import shutil
         import subprocess
         import sys
 
@@ -83,16 +84,31 @@ runs:
         elif os.environ.get("AZCAP_COMMAND"):
             fail("command is only valid when mode is 'deploy'.")
 
+        def az_command():
+            if sys.platform != "win32":
+                return ["az"]
+            if (executable := shutil.which("az")) and Path(executable).is_absolute():
+                launcher = Path(executable).resolve()
+                if launcher.suffix.casefold() == ".exe":
+                    return [str(launcher)]
+                if launcher.name.casefold() == "az.cmd" and launcher.parent.name.casefold() == "wbin":
+                    python = (launcher.parents[1] / "python.exe").resolve()
+                    if python.suffix.casefold() == ".exe" and python.is_file():
+                        return [str(python), "-P", "-m", "azure.cli"]
+            raise FileNotFoundError("No shell-free Azure CLI launcher was found.")
+
+
         def run_az(arguments, description):
             try:
                 result = subprocess.run(
-                    ["az", *arguments],
+                    [*az_command(), *arguments],
                     check=False,
                     capture_output=True,
                     text=True,
+                    shell=False,
                 )
             except FileNotFoundError:
-                fail("Azure CLI ('az') is required on the runner.", 127)
+                fail("A shell-free Azure CLI launcher is required on the runner.", 127)
             except OSError:
                 fail(f"could not start Azure CLI for {description}.", 127)
             return result

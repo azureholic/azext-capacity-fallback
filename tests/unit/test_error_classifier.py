@@ -75,6 +75,26 @@ class ErrorClassifierTests(unittest.TestCase):
         invalid = "\u2577\n\u2502 Error: Invalid function argument\n\u2575"
         self.assertEqual(classify_failure(stderr=f"{capacity}\n{invalid}"), DeploymentFailure("STOP"))
 
+    def test_azurerm_diagnostic_operation_prefix_preserves_code_and_stop_boundaries(self):
+        prefix = 'Linux Virtual Machine (Name "vm-example" / Resource Group "rg-example")'
+        for detail, expected in (
+            (f'waiting for creation of {prefix}: Code="OverconstrainedAllocationRequest" Message="Unavailable."',
+             DeploymentFailure("CAPACITY", "OverconstrainedAllocationRequest")),
+            (f"creating {prefix}: performing CreateOrUpdate: unexpected status 409 (409 Conflict) "
+             "with error: SkuNotAvailable: Unavailable.", DeploymentFailure("ACCESS", "SkuNotAvailable")),
+        ):
+            self.assertEqual(classify_failure(stderr=detail), DeploymentFailure("STOP"))
+            boxed = f"\u2577\n\u2502 Error: {detail}\n\u2575"
+            diagnostic = json.dumps({
+                "type": "diagnostic",
+                "diagnostic": {"severity": "error", "summary": "Error creating virtual machine", "detail": detail},
+            })
+            for output in (boxed, diagnostic):
+                with self.subTest(output=output):
+                    self.assertEqual(classify_failure(stderr=output), expected)
+                    invalid = "\u2577\n\u2502 Error: Invalid function argument\n\u2575"
+                    self.assertEqual(classify_failure(stderr=f"{output}\n{invalid}"), DeploymentFailure("STOP"))
+
     def test_operation_not_allowed_requires_quota_evidence_on_that_error(self):
         for message in ("Operation results in exceeding quota limits of Core.",
                         "Requested VM count exceeds the regional vCPU limit.",

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import runpy
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -104,13 +105,13 @@ def _embedded_python(script):
     return "\n".join(lines[start:end])
 
 
-def _cli_response(calls, *, outcome="ready", returncode=0, stderr=""):
+def _cli_response(calls, cli_prefix, *, outcome="ready", returncode=0, stderr=""):
     """Mock `az` while retaining the adapter's real argument boundary."""
     placement = _placement(outcome)
 
     def run(arguments, **kwargs):
         calls.append(arguments)
-        if arguments[1:3] == ["extension", "add"]:
+        if arguments[len(cli_prefix):][:2] == ["extension", "add"]:
             return subprocess.CompletedProcess(arguments, 0, "", "")
         return subprocess.CompletedProcess(
             arguments,
@@ -141,6 +142,18 @@ def _github_outputs(path):
 
 class IntegrationAdapterTests(unittest.TestCase):
     """Exercise the thin adapter boundaries without Azure services."""
+
+    def setUp(self):
+        self.cli_prefix = ["az"]
+        if sys.platform == "win32":
+            directory = self.enterContext(tempfile.TemporaryDirectory(prefix="azcap cli "))
+            python = Path(directory) / "python.exe"
+            shim = Path(directory) / "wbin" / "az.cmd"
+            shim.parent.mkdir()
+            shim.touch()
+            python.touch()
+            self.enterContext(patch("shutil.which", return_value=str(shim)))
+            self.cli_prefix = [str(python.resolve()), "-P", "-m", "azure.cli"]
 
     def test_github_action_installs_local_wheel_and_preserves_command_tokens(self):
         self.assertIn("extension-wheel", ACTION["inputs"])
@@ -176,13 +189,13 @@ class IntegrationAdapterTests(unittest.TestCase):
                 "GITHUB_STEP_SUMMARY": str(summary_path),
             }
             with patch.dict(os.environ, env, clear=False), patch(
-                "subprocess.run", side_effect=_cli_response(calls, outcome="deployed")
+                "subprocess.run", side_effect=_cli_response(calls, self.cli_prefix, outcome="deployed")
             ):
                 exec(compile(script, "action.yml", "exec"), {"__name__": "__main__"})
 
             self.assertEqual(
-                calls[0][1:],
-                [
+                calls[0],
+                self.cli_prefix + [
                     "extension",
                     "add",
                     "--source",
@@ -191,6 +204,7 @@ class IntegrationAdapterTests(unittest.TestCase):
                     "--upgrade",
                 ],
             )
+            self.assertEqual(calls[1][:len(self.cli_prefix)], self.cli_prefix)
             self.assertEqual(calls[1][-len(command):], command)
             self.assertEqual(
                 _github_outputs(output_path),
@@ -240,7 +254,7 @@ class IntegrationAdapterTests(unittest.TestCase):
                 with self.subTest(returncode=returncode), patch.dict(os.environ, env), patch(
                     "subprocess.run",
                     side_effect=_cli_response(
-                        calls, returncode=returncode, stderr=diagnostic + "\nprivate-child-output\n",
+                        calls, self.cli_prefix, returncode=returncode, stderr=diagnostic + "\nprivate-child-output\n",
                     ),
                 ), contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
                     exec(
@@ -283,7 +297,7 @@ class IntegrationAdapterTests(unittest.TestCase):
             }
             with patch.dict(os.environ, env, clear=False), patch(
                 "subprocess.run",
-                side_effect=_cli_response(calls, outcome="deployed"),
+                side_effect=_cli_response(calls, self.cli_prefix, outcome="deployed"),
             ), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
                 exec(
                     compile(script, "azcap-steps.yml", "exec"),
@@ -292,8 +306,8 @@ class IntegrationAdapterTests(unittest.TestCase):
 
         self.assertEqual(step["name"], "capacityFallback")
         self.assertEqual(
-            calls[0][1:],
-            [
+            calls[0],
+            self.cli_prefix + [
                 "extension",
                 "add",
                 "--source",
@@ -302,6 +316,7 @@ class IntegrationAdapterTests(unittest.TestCase):
                 "--upgrade",
             ],
         )
+        self.assertEqual(calls[1][:len(self.cli_prefix)], self.cli_prefix)
         self.assertEqual(calls[1][-5:], ["--", "az", "deployment", "group", "create"])
         self.assertIn(
             "##vso[task.setvariable variable=location;isOutput=true]region-a",
@@ -330,7 +345,7 @@ class IntegrationAdapterTests(unittest.TestCase):
             }
             with patch.dict(os.environ, env, clear=False), patch(
                 "subprocess.run",
-                side_effect=_cli_response(calls, returncode=20, stderr="synthetic diagnostic"),
+                side_effect=_cli_response(calls, self.cli_prefix, returncode=20, stderr="synthetic diagnostic"),
             ), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
                 with self.assertRaises(SystemExit) as raised:
                     exec(
@@ -350,7 +365,7 @@ class IntegrationAdapterTests(unittest.TestCase):
 
         def run(arguments, **kwargs):
             calls.append(arguments)
-            if arguments[0] == "az":
+            if arguments[:len(self.cli_prefix)] == self.cli_prefix:
                 return subprocess.CompletedProcess(arguments, 0, json.dumps(placement), "")
             return subprocess.CompletedProcess(arguments, 0, "", "")
 
@@ -364,8 +379,7 @@ class IntegrationAdapterTests(unittest.TestCase):
         self.assertEqual(
             calls,
             [
-                [
-                    "az",
+                self.cli_prefix + [
                     "capacity-fallback",
                     "preflight",
                     "--plan",
@@ -391,8 +405,17 @@ class IntegrationAdapterTests(unittest.TestCase):
         ):
             self.assertEqual(AZD_HOOK["main"](), 10)
         self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0][:3], ["az", "capacity-fallback", "preflight"])
+        self.assertEqual(calls[0][:-4], self.cli_prefix + ["capacity-fallback", "preflight"])
         self.assertNotIn("--subscription", calls[0])
+
+    def test_azd_hook_reports_missing_azure_cli_without_updates(self):
+        stderr = io.StringIO()
+        with patch.dict(os.environ, {"AZCAP_PLAN": "plan.yaml"}, clear=True), patch.object(
+            AZD_HOOK["subprocess"], "run", side_effect=FileNotFoundError,
+        ) as run, contextlib.redirect_stderr(stderr):
+            self.assertEqual(AZD_HOOK["main"](), 127)
+        run.assert_called_once()
+        self.assertIn("Could not start Azure CLI", stderr.getvalue())
 
 
 if __name__ == "__main__":

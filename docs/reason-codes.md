@@ -6,6 +6,10 @@ on explicit error-code syntax in text. A deployment wrapper is not itself a
 retry reason. If its underlying error cannot be identified, fallback stops
 even if a separate diagnostic reports a retryable failure.
 
+For AzureRM diagnostics, an operation prefix such as `creating ...:` or
+`waiting for creation ...:` can precede `Code=...` or an explicit HTTP error
+code. Each Terraform error diagnostic is still evaluated independently.
+
 | Class | Recognized Azure error codes | Meaning |
 |---|---|---|
 | `CAPACITY` | `AllocationFailed`, `ZonalAllocationFailed`, `OverconstrainedAllocationRequest`, `OverconstrainedZonalAllocationRequest` | Azure could not place the requested VMs with the given constraints. |

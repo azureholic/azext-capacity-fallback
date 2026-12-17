@@ -2,8 +2,24 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+from pathlib import Path
+
+
+def _az_command() -> list[str]:
+    if sys.platform != "win32":
+        return ["az"]
+    if (executable := shutil.which("az")) and Path(executable).is_absolute():
+        launcher = Path(executable).resolve()
+        if launcher.suffix.casefold() == ".exe":
+            return [str(launcher)]
+        if launcher.name.casefold() == "az.cmd" and launcher.parent.name.casefold() == "wbin":
+            python = (launcher.parents[1] / "python.exe").resolve()
+            if python.suffix.casefold() == ".exe" and python.is_file():
+                return [str(python), "-P", "-m", "azure.cli"]
+    raise FileNotFoundError("No shell-free Azure CLI launcher was found.")
 
 
 def main():
@@ -15,17 +31,21 @@ def main():
         )
         return 2
 
-    arguments = ["az", "capacity-fallback", "preflight", "--plan", plan_path, "--output", "json"]
+    arguments = ["capacity-fallback", "preflight", "--plan", plan_path, "--output", "json"]
     if subscription := os.environ.get("AZURE_SUBSCRIPTION_ID"):
         arguments.extend(["--subscription", subscription])
-    preflight = subprocess.run(
-        arguments,
-        check=False,
-        shell=False,
-        stdout=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-    )
+    try:
+        preflight = subprocess.run(
+            [*_az_command(), *arguments],
+            check=False,
+            shell=False,
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+    except OSError:
+        print("Could not start Azure CLI for capacity-fallback preflight.", file=sys.stderr)
+        return 127
     if preflight.returncode:
         return preflight.returncode
 

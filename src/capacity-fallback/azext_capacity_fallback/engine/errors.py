@@ -19,6 +19,11 @@ _JSON_START = re.compile(
 _ANSI_COLOR = re.compile(r"\x1b\[[\d;]*m")
 _TERRAFORM_BOX = re.compile(r"(?m)^\u2577[ \t]*\r?\n(.*?)^\u2575[ \t]*\r?$", re.DOTALL)
 _TERRAFORM_GUTTER = re.compile(r"(?m)^\u2502 ?")
+_TERRAFORM_OPERATION_PREFIX = re.compile(
+    r"^(?:error:[ \t]*)?(?:creating|updating|deleting|waiting for (?:creation|update|deletion))"
+    r"\b.*?:[ \t]*(?=code[ \t]*=|unexpected status [0-9]{3}\b)",
+    re.IGNORECASE,
+)
 _TEXT_CODE = re.compile(
     r"^(?:error:\s*)?(?:"
     r"\((?P<cli>[A-Za-z][A-Za-z0-9_]*)\)(?:\s|$)|"
@@ -100,7 +105,7 @@ def _structured_errors(value: object, rules: _Rules) -> Iterator[DeploymentFailu
         if isinstance(diagnostic, dict) and diagnostic.get("severity") == "error":
             parts = (diagnostic.get("summary"), diagnostic.get("detail"))
             diagnostic_text = "\n".join(part for part in parts if isinstance(part, str))
-            evidence = list(_output_errors(diagnostic_text, rules))
+            evidence = list(_output_errors(diagnostic_text, rules, terraform=True))
             yield from evidence or [DeploymentFailure(_STOP)]
         return
 
@@ -118,13 +123,22 @@ def _structured_errors(value: object, rules: _Rules) -> Iterator[DeploymentFailu
     yield from nested
 
 
+def _has_text_details(lines: list[str], index: int) -> bool:
+    if index + 2 >= len(lines) or lines[index + 1].strip().casefold() != "exception details:":
+        return False
+    parent, child = lines[index], lines[index + 2]
+    detail = child.lstrip()
+    return len(child) - len(detail) > len(parent) - len(parent.lstrip()) and _TEXT_CODE.match(detail) is not None
+
+
 def _text_errors(
-    text: str, rules: _Rules, *, before_structured_error: bool = False
+    text: str, rules: _Rules, *, before_structured_error: bool = False, terraform: bool = False
 ) -> Iterator[DeploymentFailure]:
     lines = text.splitlines()
-    for index, line in enumerate(lines):
-        indent = len(line) - len(line.lstrip())
-        line = line.strip()
+    for index, raw_line in enumerate(lines):
+        line = raw_line.strip()
+        if terraform:
+            line = _TERRAFORM_OPERATION_PREFIX.sub("", line, count=1)
         match = _TEXT_CODE.match(line)
         is_json_prefix = (
             before_structured_error
@@ -132,18 +146,12 @@ def _text_errors(
             and not text.endswith(("\n", "\r"))
         )
         if not match:
-            if not is_json_prefix and _ERROR_DIAGNOSTIC.match(line):
+            if not is_json_prefix and _ERROR_DIAGNOSTIC.match(raw_line.lstrip()):
                 yield DeploymentFailure(_STOP)
             continue
         code = match["cli"] or match["field"] or match["provider"]
         if code.casefold() in rules.wrappers:
-            has_details = False
-            if index + 2 < len(lines) and lines[index + 1].strip().casefold() == "exception details:":
-                child = lines[index + 2]
-                has_details = len(child) - len(child.lstrip()) > indent and bool(
-                    _TEXT_CODE.match(child.lstrip())
-                )
-            if not (is_json_prefix or has_details):
+            if not (is_json_prefix or _has_text_details(lines, index)):
                 yield DeploymentFailure(_STOP)
             continue
         message = line[match.end():].lstrip("\"' :")
@@ -154,7 +162,7 @@ def _text_errors(
         yield _classify_code(code, message, rules)
 
 
-def _unboxed_errors(output: str, rules: _Rules) -> Iterator[DeploymentFailure]:
+def _unboxed_errors(output: str, rules: _Rules, *, terraform: bool = False) -> Iterator[DeploymentFailure]:
     end = 0
     for match in _JSON_START.finditer(output):
         start = match.end()
@@ -165,23 +173,25 @@ def _unboxed_errors(output: str, rules: _Rules) -> Iterator[DeploymentFailure]:
         except (json.JSONDecodeError, RecursionError):
             continue
         evidence = list(_structured_errors(payload, rules))
-        yield from _text_errors(output[end:start], rules, before_structured_error=bool(evidence))
+        yield from _text_errors(
+            output[end:start], rules, before_structured_error=bool(evidence), terraform=terraform,
+        )
         yield from evidence
         end = next_end
-    yield from _text_errors(output[end:], rules)
+    yield from _text_errors(output[end:], rules, terraform=terraform)
 
 
-def _output_errors(output: str, rules: _Rules) -> Iterator[DeploymentFailure]:
+def _output_errors(output: str, rules: _Rules, *, terraform: bool = False) -> Iterator[DeploymentFailure]:
     output = _ANSI_COLOR.sub("", output)
     end = 0
     for box in _TERRAFORM_BOX.finditer(output):
-        yield from _unboxed_errors(output[end:box.start()], rules)
+        yield from _unboxed_errors(output[end:box.start()], rules, terraform=terraform)
         detail = _TERRAFORM_GUTTER.sub("", box[1])
         if detail.startswith("Error:"):
-            evidence = list(_unboxed_errors(detail.removeprefix("Error:"), rules))
+            evidence = list(_unboxed_errors(detail.removeprefix("Error:"), rules, terraform=True))
             yield from evidence or [DeploymentFailure(_STOP)]
         end = box.end()
-    yield from _unboxed_errors(_TERRAFORM_GUTTER.sub("", output[end:]), rules)
+    yield from _unboxed_errors(_TERRAFORM_GUTTER.sub("", output[end:]), rules, terraform=terraform)
 
 
 def classify_failure(*, stdout: str = "", stderr: str = "") -> DeploymentFailure:

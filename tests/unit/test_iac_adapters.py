@@ -3,6 +3,7 @@
 import io
 import json
 import runpy
+import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -40,6 +41,18 @@ def plan(params_path, parameter_map=None):
 
 
 class IaCAdapterTests(unittest.TestCase):
+    def setUp(self):
+        self.cli_prefix = ["az"]
+        if sys.platform == "win32":
+            directory = self.enterContext(TemporaryDirectory(prefix="azcap cli "))
+            python = Path(directory) / "python.exe"
+            shim = Path(directory) / "wbin" / "az.cmd"
+            shim.parent.mkdir()
+            shim.touch()
+            python.touch()
+            self.enterContext(patch("shutil.which", return_value=str(shim)))
+            self.cli_prefix = [str(python.resolve()), "-P", "-m", "azure.cli"]
+
     def test_bicep_parameters_keep_regional_zones_empty(self):
         with TemporaryDirectory(prefix="azcap bicep ") as directory:
             parameter_path = Path(directory) / "placement.bicepparam"
@@ -132,8 +145,7 @@ class IaCAdapterTests(unittest.TestCase):
 
         self.assertEqual(exit_code, 0)
         run.assert_called_once_with(
-            [
-                "az",
+            self.cli_prefix + [
                 "capacity-fallback",
                 "preflight",
                 "--plan",

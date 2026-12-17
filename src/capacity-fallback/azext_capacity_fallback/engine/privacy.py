@@ -35,11 +35,19 @@ _QUOTE_START = re.compile(r"""\s*(?=["'])""")
 _QUOTED_SECRET = re.compile(_QUOTED_VALUE)
 _YAML_BLOCK = re.compile(r"\s*[|>](?:[1-9][+-]?|[+-][1-9]?)?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|\Z)")
 _OPTION_SEPARATOR = r"(?:=[ \t]*|[ \t]+(?=\S))"
+_COMMAND_IDENTIFIER_NAME = (
+    r"""customer(?:[_-]?(?:id|name))?|id|name|resource[_-]?group"""
+    r"""(?:[_-]?(?:id|name))?|resource[_-]?(?:id|name)|scope|subscription[_-]?id|"""
+    r"""target|tenant(?:[_-]?(?:id|name))?|workload"""
+)
+_COMMAND_IDENTIFIER_KEY = re.compile(_COMMAND_IDENTIFIER_NAME)
 _FIELD_OR_JSON = re.compile(
-    rf"""(?i)(?<![\w-])(?:"""
+    r"""(?i)(?<![\w-])(?:"""
     rf"""(?P<header>["']?{_AUTHORIZATION_NAME}["']?[ \t]*[:=][ \t]*|--{_AUTHORIZATION_NAME}{_OPTION_SEPARATOR})|"""
     rf"""["']?(?:{_SECRET_FIELD_NAME})["']?\s*[:=]\s*|"""
-    rf"""--(?:{_SECRET_FIELD_NAME}){_OPTION_SEPARATOR})|(?P<json>[{{\["])"""
+    rf"""--(?:{_SECRET_FIELD_NAME}){_OPTION_SEPARATOR}|"""
+    rf"""(?P<identifier>["']?(?:{_COMMAND_IDENTIFIER_NAME})["']?\s*[:=]\s*|"""
+    rf"""(?:--(?:{_COMMAND_IDENTIFIER_NAME}|subscription)|-[gn]){_OPTION_SEPARATOR}))|(?P<json>[{{\["])"""
 )
 # Unquoted authorization headers can contain a scheme and multiple credential tokens.
 _HEADER_VALUE = re.compile(r"[^ \t\r\n][^\r\n]*")
@@ -47,18 +55,8 @@ _FIELD_VALUE = re.compile(r"(?:Bearer[ \t]+)?[^\s,;]+", re.IGNORECASE)
 _JSON = json.JSONDecoder()
 _SAS_QUERY_SIGNATURE = re.compile(r"""(?i)([?&](?:amp;)?sig=)[^&#\s"'<>]+""")
 _RESOURCE_NAME_IN_PROSE = re.compile(
-    r"(?i)(\b(?:resource(?:\s+group)?|virtual machine|storage account|deployment)"
+    r"(?i)(\b(?:name|resource(?:\s+group)?|virtual machine|storage account|deployment)"
     rf"\s+(?:named\s+)?){_QUOTED_VALUE}"
-)
-_COMMAND_IDENTIFIER_NAME = (
-    r"""customer(?:[_-]?(?:id|name))?|id|name|resource[_-]?group"""
-    r"""(?:[_-]?(?:id|name))?|resource[_-]?(?:id|name)|scope|subscription[_-]?id|"""
-    r"""target|tenant(?:[_-]?(?:id|name))?|workload"""
-)
-_COMMAND_IDENTIFIER_KEY = re.compile(_COMMAND_IDENTIFIER_NAME)
-_COMMAND_IDENTIFIER_FIELD = re.compile(
-    rf"""(?i)(["']?(?:{_COMMAND_IDENTIFIER_NAME})["']?\s*[:=]\s*)"""
-    rf"""({_QUOTED_VALUE}|[^\s,;]+)"""
 )
 _ARM_SCOPE_OR_RESOURCE_ID = re.compile(
     r"""(?i)/subscriptions/[^/\s"']+(?:/resourceGroups/[^/\s"']+)?"""
@@ -113,9 +111,11 @@ def _redact_fields(text: str, *, include_identifiers: bool, command_diagnostics:
             )
             parts.extend((text[cursor:marker.start()], json.dumps(safe)))
         else:
+            if marker["identifier"] and (include_identifiers or not command_diagnostics):
+                continue
             value_start = marker.end()
             end = _secret_end(
-                text, value_start, header=bool(marker["header"]), option=marker[0].startswith("--"),
+                text, value_start, header=bool(marker["header"]), option=marker[0].startswith("-"),
             )
             if end == value_start:
                 continue
@@ -153,10 +153,6 @@ def sanitize_command_output(value: str, *, include_identifiers: bool = False) ->
         return value
     value = _ARM_SCOPE_OR_RESOURCE_ID.sub(_REDACTED, value)
     value = _RESOURCE_NAME_IN_PROSE.sub(lambda match: match.group(1) + _REDACTED, value)
-    value = _COMMAND_IDENTIFIER_FIELD.sub(
-        lambda match: match[0] if match[2] == f'"{_REDACTED}"' else match[1] + _REDACTED,
-        value,
-    )
     return _UUID.sub(_REDACTED, value)
 
 

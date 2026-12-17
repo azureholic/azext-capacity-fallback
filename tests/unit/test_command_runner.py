@@ -299,8 +299,12 @@ class CommandRunnerTests(unittest.TestCase):
                 self.assertEqual(decoded["adminPassword"], "[REDACTED]")
 
     def test_redacts_resource_names_in_prose_unless_identifiers_are_enabled(self):
+        arm_diagnostic = (
+            'Error: creating Linux Virtual Machine (Name "azurerm-private-vm" / Resource Group "private-rg"): '
+            'unexpected status 409 with error: SkuNotAvailable: Not available.'
+        )
         result = CommandResult(
-            1, 'Resource "private-vm" does not exist.',
+            1, 'Resource "private-vm" does not exist.\n' + arm_diagnostic,
             "Resource group 'private-rg' could not be found.",
         )
         self.assertIn("Resource group [REDACTED] could not be found.", result.redacted_diagnostics())
@@ -308,6 +312,25 @@ class CommandRunnerTests(unittest.TestCase):
         disclosed = result.redacted_diagnostics(include_identifiers=True)
         self.assertIn("private-rg", disclosed)
         self.assertIn("private-vm", disclosed)
+        self.assertIn(arm_diagnostic, disclosed)
+
+    def test_redacts_identifier_switches_including_short_aliases_in_diagnostics(self):
+        prefix = "ERROR: unrecognized arguments: "
+        for arguments, expected in (
+            ("--name private-vm --resource-group private-rg", "--name [REDACTED]"),
+            ('-n "private-vm" -g "private-rg" --location example',
+             "-n [REDACTED] -g [REDACTED] --location example"),
+            ('--subscription="private-subscription" --name="private-vm"',
+             "--subscription=[REDACTED] --name=[REDACTED]"),
+        ):
+            with self.subTest(arguments=arguments):
+                encoded = json.dumps({"message": prefix + arguments, "status": "Failed"})
+                result = CommandResult(1, "", encoded)
+                self.assertEqual(json.loads(result.redacted_diagnostics().removeprefix("stderr: ")), {
+                    "message": prefix + expected, "status": "Failed",
+                })
+                included = result.redacted_diagnostics(include_identifiers=True)
+                self.assertEqual(json.loads(included.removeprefix("stderr: ")), json.loads(encoded))
 
     def test_redacts_subscription_and_group_scopes_unless_identifiers_are_enabled(self):
         subscription = "/subscriptions/11111111-1111-4111-8111-111111111111"

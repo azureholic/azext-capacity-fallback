@@ -397,6 +397,11 @@ unless `--include-identifiers` is also supplied; secrets are always redacted.
 | Terraform | Example using `.auto.tfvars.json` writer + wrapper; optional `external` data source script for pre-flight only | Never run `apply` inside a data source |
 | Bicep | `examples/bicep/` with `location`, `vmSize`, `availabilityZones` params and a `.bicepparam` produced by `az capacity-fallback preflight` | Show zone array empty = regional |
 
+On Windows, the Python adapters use a native `az.exe` on `PATH` or invoke
+the Azure CLI Windows Installer's Python module directly when `az` resolves
+to its `wbin\az.cmd` shim. The adapters never run the batch shim or assume
+Azure CLI is installed in their own Python runtime.
+
 ## 12. Repository layout
 
 ```

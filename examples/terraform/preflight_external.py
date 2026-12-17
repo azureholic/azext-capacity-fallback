@@ -1,8 +1,24 @@
 """Read-only Terraform external data source for capacity-fallback preflight."""
 
 import json
+import shutil
 import subprocess
 import sys
+from pathlib import Path
+
+
+def _az_command() -> list[str]:
+    if sys.platform != "win32":
+        return ["az"]
+    if (executable := shutil.which("az")) and Path(executable).is_absolute():
+        launcher = Path(executable).resolve()
+        if launcher.suffix.casefold() == ".exe":
+            return [str(launcher)]
+        if launcher.name.casefold() == "az.cmd" and launcher.parent.name.casefold() == "wbin":
+            python = (launcher.parents[1] / "python.exe").resolve()
+            if python.suffix.casefold() == ".exe" and python.is_file():
+                return [str(python), "-P", "-m", "azure.cli"]
+    raise FileNotFoundError("No shell-free Azure CLI launcher was found.")
 
 
 def _error(message: str, exit_code: int = 2) -> int:
@@ -23,7 +39,7 @@ def main() -> int:
     try:
         preflight = subprocess.run(
             [
-                "az",
+                *_az_command(),
                 "capacity-fallback",
                 "preflight",
                 "--plan",
