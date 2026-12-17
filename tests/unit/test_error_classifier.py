@@ -67,7 +67,7 @@ class ErrorClassifierTests(unittest.TestCase):
 
     def test_azapi_boxed_response_and_independent_local_error(self):
         capacity = (
-            "\x1b[31m\u2577\x1b[0m\n\u2502 Error: creating Resource\n"
+            "\x1b[38:2::255:0:0m\u2577\x1b[0m\n\u2502 Error: creating Resource\n"
             "\u2502 RESPONSE 409: 409 Conflict\n\u2502 {\n"
             '\u2502   "error": {"code": "ZonalAllocationFailed"}\n\u2502 }\n\u2575'
         )

@@ -316,6 +316,22 @@ class CommandRunnerTests(unittest.TestCase):
                         "stderr: Password=[REDACTED]" + suffix,
                     )
 
+    def test_strips_terminal_styling_before_redacting_secret_fields(self):
+        styled = "\x1b[31mPass\x1b[0mword=SYNTHETIC_ANSI_CREDENTIAL"
+        result = CommandResult(1, styled, json.dumps({
+            "detail": styled,
+            "Pass\x1b[38:2::255:0:0mword": "SYNTHETIC_ANSI_KEY_VALUE",
+            "ordinary": "\x1b]8;;https://example.test\x1b\\label\x1b]8;;\x1b\\",
+        }))
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                stderr, stdout = result.redacted_diagnostics(include_identifiers=include_identifiers).splitlines()
+                self.assertEqual(stdout, "stdout: Password=[REDACTED]")
+                structured = json.loads(stderr.removeprefix("stderr: "))
+                self.assertEqual(structured["detail"], "Password=[REDACTED]")
+                self.assertEqual(structured["Pass\x1b[38:2::255:0:0mword"], "[REDACTED]")
+                self.assertEqual(structured["ordinary"], "label")
+
     def test_redacts_storage_key_records_without_a_key_collection_field(self):
         record = {"keyName": "key1", "permissions": "Full", "value": "SYNTHETIC_STORAGE_KEY"}
         safe = {**record, "value": "[REDACTED]"}

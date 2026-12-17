@@ -8,6 +8,8 @@ from functools import lru_cache
 from importlib.resources import files
 from typing import Literal
 
+from .privacy import strip_terminal_styling
+
 
 FailureClass = Literal["CAPACITY", "ACCESS", "QUOTA", "STOP"]
 _STOP = "STOP"
@@ -17,7 +19,6 @@ _JSON_START = re.compile(
     r"|\b(?P<response>response(?: body)?|statusMessage)\s*[:=]\s*(?=[\[{])",
 )
 _JSON_ERROR_DOCUMENT = re.compile(r"""\{|\[\s*(?:[\[{"]|\Z)""")
-_ANSI_COLOR = re.compile(r"\x1b\[[\d;]*m")
 _TERRAFORM_BOX = re.compile(r"(?m)^\u2577[ \t]*\r?\n(.*?)^\u2575[ \t]*\r?$", re.DOTALL)
 _TERRAFORM_GUTTER = re.compile(r"(?m)^\u2502 ?")
 _TERRAFORM_OPERATION_PREFIX = re.compile(
@@ -189,7 +190,7 @@ def _unboxed_errors(output: str, rules: _Rules, *, terraform: bool = False) -> I
 
 
 def _output_errors(output: str, rules: _Rules, *, terraform: bool = False) -> Iterator[DeploymentFailure]:
-    output = _ANSI_COLOR.sub("", output)
+    output = strip_terminal_styling(output)
     end = 0
     for box in _TERRAFORM_BOX.finditer(output):
         yield from _unboxed_errors(output[end:box.start()], rules, terraform=terraform)

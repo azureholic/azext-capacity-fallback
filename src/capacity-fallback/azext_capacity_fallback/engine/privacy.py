@@ -57,6 +57,10 @@ _HEADER_VALUE = re.compile(r"[^ \t\r\n][^\r\n]*")
 _IDENTIFIER_VALUE = re.compile(r"(?:Bearer[ \t]+)?[^\s,;]+", re.IGNORECASE)
 _CONNECTION_VALUE = re.compile(r"[^\r\n]*?(?=;[ \t]*[A-Za-z][\w .-]*=)")
 _JSON = json.JSONDecoder()
+_TERMINAL_STYLING = re.compile(
+    r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]"
+    r"|(?:\x1b\]|\x9d)[^\x07\x1b\x9c\r\n]*(?:\x07|\x1b\\|\x9c)"
+)
 _SAS_QUERY_SIGNATURE = re.compile(r"""(?i)([?&](?:amp;)?sig=)[^&#\s"'<>]+""")
 _URI_USERINFO = re.compile(r"""(?i)(\b[a-z][a-z0-9+.-]*://)[^/?#\s"<>\\]+@(?=[^/?#\s"'<>\\])""")
 _SECRET_BUNDLE_ID = re.compile(r"https?://[^/?#\s]+/secrets/[^/?#\s]+(?:/[^/?#\s]+)?/?", re.IGNORECASE)
@@ -77,6 +81,11 @@ def subscription_hash(subscription_id: str) -> str:
     """Return a stable 16-character SHA-256 prefix for a subscription UUID."""
     digest = hashlib.sha256(subscription_id.casefold().encode("utf-8")).hexdigest()
     return digest[:16]
+
+
+def strip_terminal_styling(text: str) -> str:
+    """Remove ANSI CSI and OSC sequences before parsing diagnostic text."""
+    return _TERMINAL_STYLING.sub("", text)
 
 
 def _unquoted_value_end(text: str, offset: int, marker: re.Match[str]) -> int:
@@ -139,6 +148,7 @@ def _redact_fields(text: str, *, include_identifiers: bool, command_diagnostics:
 def _sanitize_text(
     value: str, *, include_identifiers: bool, command_diagnostics: bool = False
 ) -> str:
+    value = strip_terminal_styling(value)
     value = _URI_USERINFO.sub(lambda match: match[1] + _REDACTED + "@", value)
     try:
         value = _redact_fields(
@@ -169,7 +179,7 @@ def sanitize_command_output(value: str, *, include_identifiers: bool = False) ->
 
 
 def _normalize_key(key: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", key.casefold())
+    return re.sub(r"[^a-z0-9]", "", strip_terminal_styling(key).casefold())
 
 
 def _sanitize_value(

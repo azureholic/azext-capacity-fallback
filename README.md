@@ -91,6 +91,7 @@ meanings.
   such as `CLIENT_SECRET`. They also redact connection-string fields and
   passwords, including `Pwd` and
   [doubled quote escapes](https://learn.microsoft.com/en-us/sql/connect/ado-net/connection-strings#quote-values).
+  Terminal styling is stripped before matching secrets.
   When a secret's end cannot be determined, the rest of that diagnostic text
   is omitted. Identifier redaction covers ARM scopes, quoted resource names,
   and command options such as `--resource-group`, including inside encoded
