@@ -22,6 +22,11 @@ LIVE_TEST_ENV = {
     "AZCAP_ALLOW_CLOUD_TESTS",
     "AZCAP_RECORD_TESTS",
 }
+OFFLINE_AZURE_ENV = {
+    "AZURE_CONFIG_DIR",
+    "AZURE_EXTENSION_DIR",
+    "AZURE_CORE_COLLECT_TELEMETRY",
+}
 NETWORK_GUARD_SOURCE = """\
 import socket
 
@@ -71,6 +76,21 @@ def offline_environment(source=None, temporary_root=None):
         )
         env["PYTHONPATH"] = str(guard_dir)
     return env
+
+
+def validate_offline_environment(env):
+    """Reject Azure credentials or live-test flags before offline checks."""
+    inherited = [
+        name
+        for name in env
+        if (
+            name.startswith(("AZURE_", "ARM_"))
+            and name not in OFFLINE_AZURE_ENV
+        )
+        or name in LIVE_TEST_ENV
+    ]
+    if env.get("AZCAP_OFFLINE_ONLY") != "1" or inherited:
+        raise CheckFailure("Offline CI environment is not fail-closed.")
 
 
 def install_network_guard():
@@ -336,6 +356,11 @@ def main(argv=None):
 
     with tempfile.TemporaryDirectory(prefix="azcap-checks-") as temporary_root:
         env = offline_environment(temporary_root=temporary_root)
+        try:
+            validate_offline_environment(env)
+        except CheckFailure as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return 1
         for name in list(os.environ):
             if name.startswith(("AZURE_", "ARM_")) or name in LIVE_TEST_ENV:
                 os.environ.pop(name, None)

@@ -21,6 +21,25 @@ RUN_CHECKS_SPEC.loader.exec_module(RUN_CHECKS)
 
 
 class CheckRunnerSafetyTests(TestCase):
+    def test_offline_environment_validation_rejects_live_flags(self):
+        with self.assertRaisesRegex(
+            RUN_CHECKS.CheckFailure,
+            "not fail-closed",
+        ):
+            RUN_CHECKS.validate_offline_environment(
+                {
+                    "AZCAP_OFFLINE_ONLY": "1",
+                    "AZURE_TEST_RUN_LIVE": "1",
+                }
+            )
+
+    def test_offline_environment_validation_requires_offline_mode(self):
+        with self.assertRaisesRegex(
+            RUN_CHECKS.CheckFailure,
+            "not fail-closed",
+        ):
+            RUN_CHECKS.validate_offline_environment({})
+
     def test_offline_environment_removes_live_flags_and_credentials(self):
         environment = RUN_CHECKS.offline_environment(
             {
@@ -38,6 +57,7 @@ class CheckRunnerSafetyTests(TestCase):
         self.assertNotIn("AZURE_TEST_RUN_LIVE", environment)
         self.assertNotIn("AZURE_CLIENT_SECRET", environment)
         self.assertNotIn("AZURE_SUBSCRIPTION_ID", environment)
+        RUN_CHECKS.validate_offline_environment(environment)
 
     def test_offline_environment_isolates_cli_directories(self):
         with TemporaryDirectory() as directory:
