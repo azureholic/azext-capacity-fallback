@@ -2,11 +2,12 @@
 
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import textwrap
+from pathlib import Path
+from shutil import copytree, ignore_patterns
 from unittest import TestCase
 from zipfile import ZipFile
 
@@ -66,7 +67,13 @@ class ExtensionContractHelpers:
     def _build_wheel(
         self, repository_root, extension_root, wheel_dir, environment
     ):
-        """Build one local wheel without resolving or fetching dependencies."""
+        """Build an isolated local wheel without resolving dependencies."""
+        source_root = wheel_dir.parent / "extension-source"
+        copytree(
+            extension_root,
+            source_root,
+            ignore=ignore_patterns("build", "*.egg-info", "__pycache__"),
+        )
         build = subprocess.run(
             [
                 sys.executable,
@@ -77,7 +84,7 @@ class ExtensionContractHelpers:
                 "--no-deps",
                 "--wheel-dir",
                 str(wheel_dir),
-                str(extension_root),
+                str(source_root),
             ],
             cwd=repository_root,
             env=environment,
