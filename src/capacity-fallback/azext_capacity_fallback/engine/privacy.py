@@ -31,13 +31,16 @@ _IDENTIFIER_KEYS = {
 }
 _BEARER_TOKEN = re.compile(r"""(?i)\bBearer\s+[^\s"',;]+""")
 _QUOTED_VALUE = r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
+_QUOTE_START = re.compile(r"""\s*(?=["'])""")
+_QUOTED_SECRET = re.compile(_QUOTED_VALUE)
+_YAML_BLOCK = re.compile(r"\s*[|>](?:[1-9][+-]?|[+-][1-9]?)?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|\Z)")
 _FIELD_OR_JSON = re.compile(
     rf"""(?i)(?<![\w-])(?:["']?(?P<header>{_AUTHORIZATION_NAME})["']?[ \t]*[:=][ \t]*|"""
     rf"""["']?(?:{_SECRET_FIELD_NAME})["']?\s*[:=]\s*)|(?P<json>[{{\["])"""
 )
 # Unquoted authorization headers can contain a scheme and multiple credential tokens.
-_HEADER_VALUE = re.compile(rf"""(?:\s*{_QUOTED_VALUE}|[^ \t\r\n][^\r\n]*)""")
-_FIELD_VALUE = re.compile(rf"""(?:{_QUOTED_VALUE}|(?:Bearer[ \t]+)?[^\s,;]+)""", re.IGNORECASE)
+_HEADER_VALUE = re.compile(r"[^ \t\r\n][^\r\n]*")
+_FIELD_VALUE = re.compile(r"(?:Bearer[ \t]+)?[^\s,;]+", re.IGNORECASE)
 _JSON = json.JSONDecoder()
 _SAS_QUERY_SIGNATURE = re.compile(r"""(?i)([?&](?:amp;)?sig=)[^&#\s"'<>]+""")
 _RESOURCE_NAME_IN_PROSE = re.compile(
@@ -78,6 +81,13 @@ def _secret_end(text: str, offset: int, *, header: bool) -> int:
         except json.JSONDecodeError:
             # A malformed structured secret has no reliable closing boundary.
             return len(text)
+    quote_start = _QUOTE_START.match(text, offset)
+    if quote_start:
+        quoted = _QUOTED_SECRET.match(text, quote_start.end())
+        return quoted.end() if quoted else len(text)
+    if _YAML_BLOCK.match(text, offset):
+        # A diagnostic excerpt does not reliably establish the YAML indentation boundary.
+        return len(text)
     matcher = _HEADER_VALUE if header else _FIELD_VALUE
     match = matcher.match(text, offset)
     return match.end() if match else offset
@@ -149,12 +159,11 @@ def _sanitize_value(
     value: object, *, key: str, include_identifiers: bool, command_diagnostics: bool
 ) -> object:
     normalized_key = re.sub(r"[^a-z0-9]", "", key.casefold())
-    if _SECRET_KEY.fullmatch(normalized_key):
-        return _REDACTED
-    if not include_identifiers and (
+    redact_identifier = not include_identifiers and (
         normalized_key in _IDENTIFIER_KEYS
         or (command_diagnostics and _COMMAND_IDENTIFIER_KEY.fullmatch(normalized_key))
-    ):
+    )
+    if _SECRET_KEY.fullmatch(normalized_key) or redact_identifier:
         return _REDACTED
     if isinstance(value, Mapping):
         sensitive = value.get("sensitive") is True

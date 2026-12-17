@@ -41,6 +41,8 @@ class ErrorClassifierTests(unittest.TestCase):
         cases = (
             ("ERROR: (DeploymentFailed) Deployment failed.\nException Details:\n"
              "\t(ZonalAllocationFailed) Placement failed.", "ZonalAllocationFailed"),
+            ('ERROR: (DeploymentFailed) Response body: {"error":{"code":"AllocationFailed"}}',
+             "AllocationFailed"),
             ('unexpected status 409 (409 Conflict) with error: AllocationFailed: Placement failed.',
              "AllocationFailed"),
             ('│ Code="SkuNotAvailable" Message="VM size is unavailable."', "SkuNotAvailable"),
@@ -49,6 +51,19 @@ class ErrorClassifierTests(unittest.TestCase):
         for text, code in cases:
             with self.subTest(text=text):
                 self.assertEqual(classify_failure(stderr=text).error_code, code)
+
+    def test_unresolved_text_wrappers_stop_even_with_other_retryable_errors(self):
+        wrapper = "ERROR: (DeploymentFailed) See deployment operations."
+        capacity = "ERROR: (AllocationFailed) Placement failed."
+        for streams in (
+            {"stderr": wrapper, "stdout": capacity},
+            {"stderr": f"{wrapper}\n{capacity}"},
+            {"stderr": f"{capacity}\n{wrapper}"},
+            {"stderr": f"{wrapper}\nException Details:\n{capacity}"},
+            {"stderr": f"{wrapper}\nException Details:\n\t(AllocationFailed) Failed.\n{wrapper}"},
+        ):
+            with self.subTest(streams=streams):
+                self.assertEqual(classify_failure(**streams), DeploymentFailure("STOP"))
 
     def test_azapi_boxed_response_and_independent_local_error(self):
         capacity = (

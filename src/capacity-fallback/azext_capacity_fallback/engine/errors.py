@@ -123,19 +123,28 @@ def _text_errors(
 ) -> Iterator[DeploymentFailure]:
     lines = text.splitlines()
     for index, line in enumerate(lines):
+        indent = len(line) - len(line.lstrip())
         line = line.strip()
         match = _TEXT_CODE.match(line)
+        is_json_prefix = (
+            before_structured_error
+            and index == len(lines) - 1
+            and not text.endswith(("\n", "\r"))
+        )
         if not match:
-            is_json_prefix = (
-                before_structured_error
-                and index == len(lines) - 1
-                and not text.endswith(("\n", "\r"))
-            )
             if not is_json_prefix and _ERROR_DIAGNOSTIC.match(line):
                 yield DeploymentFailure(_STOP)
             continue
         code = match["cli"] or match["field"] or match["provider"]
         if code.casefold() in rules.wrappers:
+            has_details = False
+            if index + 2 < len(lines) and lines[index + 1].strip().casefold() == "exception details:":
+                child = lines[index + 2]
+                has_details = len(child) - len(child.lstrip()) > indent and bool(
+                    _TEXT_CODE.match(child.lstrip())
+                )
+            if not (is_json_prefix or has_details):
+                yield DeploymentFailure(_STOP)
             continue
         message = line[match.end():].lstrip("\"' :")
         if not message and index + 1 < len(lines):

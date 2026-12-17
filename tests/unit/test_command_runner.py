@@ -175,6 +175,7 @@ class CommandRunnerTests(unittest.TestCase):
             "Authorization: bAsIc Zml4dHVyZTp0ZXN0LXBhc3M=\n"
             "Proxy-Authorization: Basic Zml4dHVyZTpwcm94eS1wYXNz\n"
             'Authorization: Digest username="synthetic", response="synthetic-response"\n'
+            'Authorization: "SYNTHETIC_QUOTED_HEADER"\n'
             'WWW-Authenticate: Basic realm="example"',
         )
         for include_identifiers in (False, True):
@@ -183,6 +184,7 @@ class CommandRunnerTests(unittest.TestCase):
                     result.redacted_diagnostics(include_identifiers=include_identifiers),
                     "stderr: Authorization: [REDACTED]\n"
                     "Proxy-Authorization: [REDACTED]\n"
+                    "Authorization: [REDACTED]\n"
                     "Authorization: [REDACTED]\n"
                     'WWW-Authenticate: Basic realm="example"\n'
                     'stdout: {"Authorization": "[REDACTED]", "status": 401}',
@@ -218,9 +220,22 @@ class CommandRunnerTests(unittest.TestCase):
                     {"credential": "[REDACTED]", "status": "Failed"},
                 )
 
-    def test_redacts_partial_secret_when_its_json_boundary_is_missing(self):
-        result = CommandResult(1, "", 'ERROR: adminPassword={"value": "SYNTHETIC_TRUNCATED"')
-        self.assertEqual(result.redacted_diagnostics(), "stderr: ERROR: adminPassword=[REDACTED]")
+    def test_redacts_secret_when_its_value_boundary_is_unknown(self):
+        for field, value in (
+            ("adminPassword=", '{"value": "SYNTHETIC_TRUNCATED"'),
+            ("adminPassword=", '"first SYNTHETIC_DOUBLE_QUOTED'),
+            ("adminPassword=", "'first SYNTHETIC_SINGLE_QUOTED"),
+            ("Authorization: ", '\n  "first\nSYNTHETIC_HEADER'),
+            ("privateKey: ", "|\n  first\n  SYNTHETIC_LITERAL"),
+            ("privateKey: ", ">2- # diagnostic\n  first\n  SYNTHETIC_FOLDED"),
+        ):
+            for include_identifiers in (False, True):
+                with self.subTest(field=field, include_identifiers=include_identifiers):
+                    result = CommandResult(1, "", f"ERROR: {field}{value}")
+                    self.assertEqual(
+                        result.redacted_diagnostics(include_identifiers=include_identifiers),
+                        f"stderr: ERROR: {field}[REDACTED]",
+                    )
 
     def test_redacts_secret_collections_and_key_variants_in_both_identifier_modes(self):
         result = CommandResult(1, json.dumps({

@@ -3,7 +3,8 @@
 The classifier reads captured Azure CLI and Terraform (azurerm and AzAPI)
 diagnostics. It checks structured ARM errors and nested details before relying
 on explicit error-code syntax in text. A deployment wrapper is not itself a
-retry reason.
+retry reason. If its underlying error cannot be identified, fallback stops
+even if a separate diagnostic reports a retryable failure.
 
 | Class | Recognized Azure error codes | Meaning |
 |---|---|---|

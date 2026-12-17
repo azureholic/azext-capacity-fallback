@@ -83,7 +83,9 @@ meanings.
   hashed by default. `--include-identifiers` is an explicit opt-in and never
   reveals credentials, tokens, or secrets. Diagnostic authorization headers
   and secret fields, including Terraform outputs marked sensitive, are redacted
-  in either mode. Identifier redaction also applies inside encoded JSON.
+  in either mode. When a secret's end cannot be determined, the rest of that
+  diagnostic text is omitted. Identifier redaction also applies inside
+  encoded JSON.
 - Failed-attempt cleanup is not implemented; deployments leave resources in
   place. Only `onFailedAttempt: leave` is accepted; delete-mode plans fail
   validation.
