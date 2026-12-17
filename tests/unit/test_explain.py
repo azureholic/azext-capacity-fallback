@@ -1,8 +1,17 @@
 """Tests for safe, deterministic decision-log Markdown rendering."""
 
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
-from azext_capacity_fallback.engine.explain import render_decision_markdown
+from azext_capacity_fallback.engine.explain import (
+    ExplainError,
+    ExplainOutputError,
+    load_decision_log,
+    render_decision_markdown,
+    write_explanation,
+)
 
 
 def decision_log():
@@ -80,6 +89,66 @@ class ExplainRenderingTests(unittest.TestCase):
         self.assertIn(r"\(javascript:alert", report)
         self.assertEqual(report.count("| 1 | deploy | region\\-a"), 1)
         self.assertEqual(report.count("| 2 | deploy | region\\-b"), 1)
+
+
+class ExplainFileTests(unittest.TestCase):
+    def test_deployed_blocked_and_exhausted_logs_write_reports_and_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for outcome in ("deployed", "blocked", "exhausted"):
+                with self.subTest(outcome=outcome):
+                    payload = decision_log()
+                    payload["outcome"] = outcome
+                    if outcome != "deployed":
+                        payload.pop("chosen")
+                    log_path = Path(directory) / f"{outcome}.json"
+                    report_path = Path(directory) / f"{outcome}.md"
+                    log_path.write_text(json.dumps(payload), encoding="utf-8")
+
+                    result = write_explanation(str(log_path), str(report_path))
+                    report = report_path.read_text(encoding="utf-8")
+
+                    self.assertEqual(result["outcome"], outcome)
+                    self.assertEqual(result["attemptCount"], 2)
+                    self.assertEqual(result["markdownFile"], str(report_path))
+                    self.assertNotIn("private-workload", report)
+                    self.assertNotIn("private-token", report)
+
+    def test_blocked_and_exhausted_logs_render_without_a_chosen_placement(self):
+        for outcome in ("blocked", "exhausted"):
+            with self.subTest(outcome=outcome):
+                log = decision_log()
+                log["outcome"] = outcome
+                log.pop("chosen")
+                report = render_decision_markdown(log)
+                self.assertIn(f"**Outcome:** {outcome}", report)
+                self.assertIn("No placement was chosen.", report)
+
+    def test_invalid_missing_duplicate_and_schema_invalid_logs_fail_explicitly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "decision.json"
+            with self.assertRaisesRegex(ExplainError, "Could not read"):
+                load_decision_log(str(Path(directory) / "missing.json"))
+
+            path.write_text('{"schema":', encoding="utf-8")
+            with self.assertRaisesRegex(ExplainError, "not valid JSON"):
+                load_decision_log(str(path))
+
+            path.write_text('{"schema":"one","schema":"two"}', encoding="utf-8")
+            with self.assertRaisesRegex(ExplainError, "not valid JSON"):
+                load_decision_log(str(path))
+
+            invalid = decision_log()
+            invalid["subscriptionId"] = "not-a-uuid"
+            path.write_text(json.dumps(invalid), encoding="utf-8")
+            with self.assertRaisesRegex(ExplainError, "supported schema"):
+                load_decision_log(str(path))
+
+    def test_report_write_failure_is_distinct_from_invalid_log(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log_path = Path(directory) / "decision.json"
+            log_path.write_text(json.dumps(decision_log()), encoding="utf-8")
+            with self.assertRaisesRegex(ExplainOutputError, "Could not write"):
+                write_explanation(str(log_path), directory)
 
 
 if __name__ == "__main__":
