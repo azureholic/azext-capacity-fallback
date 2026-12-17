@@ -178,7 +178,8 @@ class RequestDraftTests(unittest.TestCase):
             attempts=(),
             notes=(),
             preflight=SimpleNamespace(
-                blocker_summary={"access": 0, "quota": 1, "zones": 0}
+                blocker_summary={"access": 0, "quota": 1, "zones": 0},
+                warnings=(),
             ),
             failure=None,
             last_command_result=None,

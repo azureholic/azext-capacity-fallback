@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from importlib.resources import files
+from pathlib import Path
 from typing import Literal
 
 from .json_objects import DuplicateJsonKey, unique_object
@@ -213,10 +214,12 @@ def _output_errors(output: str, rules: _Rules, *, terraform: bool = False) -> It
     yield from _unboxed_errors(_TERRAFORM_GUTTER.sub("", output[end:]), rules, terraform=terraform)
 
 
-def classify_failure(*, stdout: str = "", stderr: str = "") -> DeploymentFailure:
+def classify_failure(*, stdout: str = "", stderr: str = "", executable: str = "") -> DeploymentFailure:
     """Classify a failed command; an unknown or conflicting failure stops fallback."""
     rules = _rules()
-    evidence = list(_output_errors(stderr, rules)) + list(_output_errors(stdout, rules))
+    terraform = Path(executable).name.casefold() in ("terraform", "terraform.exe")
+    evidence = list(_output_errors(stderr, rules, terraform=terraform))
+    evidence.extend(_output_errors(stdout, rules, terraform=terraform))
     stop = next((item for item in evidence if item.category == _STOP), None)
     if stop is not None:
         return stop

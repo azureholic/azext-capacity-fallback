@@ -11,7 +11,10 @@ informational or warning diagnostics do not count as errors.
 
 For AzureRM diagnostics, an operation prefix such as `creating ...:` or
 `waiting for creation ...:` can precede `Code=...` or an explicit HTTP error
-code. Each Terraform error diagnostic is still evaluated independently.
+code. Plain-text prefixes are recognized for direct `terraform` invocations.
+Wrappers should preserve Terraform's boxed or JSON diagnostic format so such
+prefixes are not mistaken for unrelated command output. Each error diagnostic
+is still evaluated independently.
 
 | Class | Recognized Azure error codes | Meaning |
 |---|---|---|
@@ -40,9 +43,10 @@ proves that Azure has free allocation capacity.
 | `ZONES_INSUFFICIENT` | Fewer than the configured minimum number of unrestricted, subscription-mapped zones are available. |
 
 Configured quota headroom thresholds produce a warning, not a rejection,
-provided the candidate passes the quota limit itself. A quota/access/zone
-success is not evidence of live capacity; only deployment or an explicitly
-authorized capacity reservation can establish that.
+provided the candidate passes the quota limit itself. Both `preflight` and
+`deploy` report those warnings on stderr when they evaluate quota. A
+quota/access/zone success is not evidence of live capacity; only deployment
+or an explicitly authorized capacity reservation can establish that.
 
 ## Deployment runner skip reasons
 

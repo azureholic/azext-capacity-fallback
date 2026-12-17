@@ -1,6 +1,7 @@
 """Tests for bounded deployment attempts and placement fallback."""
 
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from azext_capacity_fallback.engine.candidates import CandidateError
@@ -123,6 +124,26 @@ class FallbackRunnerTests(unittest.TestCase):
         self.assertEqual(result.outcome, "deployed")
         self.assertEqual(len(result.attempts), 3)
         self.assertEqual(sleep.call_args_list, [unittest.mock.call(4), unittest.mock.call(4)])
+
+    def test_unboxed_terraform_errors_retry_only_for_direct_invocations(self):
+        selected_plan = plan(attempts={"maxTotal": 2, "perCandidateRetries": 1, "backoffSeconds": 0})
+        capacity = 'Error: creating Linux Virtual Machine: Code="AllocationFailed" Message="Unavailable."'
+        for executable, diagnostic, expected, attempts in (
+            ("terraform", capacity, "deployed", 2),
+            (str(Path.cwd() / "tools" / "terraform.exe"), capacity, "deployed", 2),
+            ("deploy-wrapper", capacity, "failed", 1),
+            ("terraform", capacity + "\nError: authentication failed", "failed", 1),
+        ):
+            with self.subTest(executable=executable, diagnostic=diagnostic), patch(
+                "azext_capacity_fallback.engine.runner.run_command",
+                side_effect=(CommandResult(1, "", diagnostic), process()),
+            ) as run:
+                result = run_deployment(
+                    selected_plan, [executable, "apply"], provider=None, subscription_id=SUBSCRIPTION,
+                    skip_preflight=True,
+                )
+                self.assertEqual(result.outcome, expected)
+                self.assertEqual(run.call_count, attempts)
 
     def test_global_budget_counts_retries_and_marks_later_candidate_as_skipped(self):
         selected_plan = plan(

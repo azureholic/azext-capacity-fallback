@@ -9,6 +9,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from azext_capacity_fallback.custom import deploy, explain, preflight
+from azext_capacity_fallback.engine.preflight import QuotaWarning
 from azext_capacity_fallback.engine.request_draft import REQUEST_DRAFT_PATH
 
 
@@ -88,7 +89,8 @@ class CliHandlerTests(TestCase):
             attempts=({"result": "failed"},),
             notes=(),
             preflight=SimpleNamespace(
-                blocker_summary={"access": 1, "quota": 0, "zones": 0}
+                blocker_summary={"access": 1, "quota": 0, "zones": 0},
+                warnings=(QuotaWarning("eastus", "size-a", "regional", 80.0),),
             ),
             failure=SimpleNamespace(
                 category="STOP",
@@ -109,11 +111,11 @@ class CliHandlerTests(TestCase):
                 with self.subTest(outcome=outcome):
                     result.outcome = outcome
                     if expected_code == 0:
-                        returned = deploy(
-                            command_context,
-                            path,
-                            deployment_command=["--", "echo", "deployment"],
-                        )
+                        with self.assertLogs("cli.azext_capacity_fallback.custom", level="WARNING") as logs:
+                            returned = deploy(
+                                command_context, path, deployment_command=["--", "echo", "deployment"],
+                            )
+                        self.assertIn("Projected regional vCPU quota usage is 80.0%", "\n".join(logs.output))
                         self.assertEqual(
                             returned,
                             {

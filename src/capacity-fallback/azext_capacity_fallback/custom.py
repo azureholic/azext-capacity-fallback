@@ -23,7 +23,7 @@ from .engine.output import (
     write_request_draft,
 )
 from .engine.parameters import ParameterFormatError
-from .engine.preflight import PreflightError, evaluate_preflight
+from .engine.preflight import PreflightError, QuotaWarning, evaluate_preflight
 from .engine.request_draft import REQUEST_DRAFT_PATH, should_emit_request_draft
 from .engine.runner import run_deployment
 from .providers.az_cli import AzCliProvider, ProviderError
@@ -121,6 +121,15 @@ def _write_deploy_outputs(capacity_plan, subscription_id, result, include_identi
         raise SystemExit(21) from None
 
 
+def _warn_quota_headroom(warnings: tuple[QuotaWarning, ...]) -> None:
+    for warning in warnings:
+        logger.warning(
+            "Projected %s vCPU quota usage is %.1f%% of its limit.",
+            warning.quota,
+            warning.projected_percent,
+        )
+
+
 # Azure CLI injects `cmd` into custom command handlers as part of this signature.
 def preflight(cmd, plan, subscription=None, include_identifiers=False):
     """Run a read-only access, quota and zone evaluation."""
@@ -159,12 +168,7 @@ def preflight(cmd, plan, subscription=None, include_identifiers=False):
         )
         raise SystemExit(10)
 
-    for warning in result.warnings:
-        logger.warning(
-            "Projected %s vCPU quota usage is %.1f%% of its limit.",
-            warning.quota,
-            warning.projected_percent,
-        )
+    _warn_quota_headroom(result.warnings)
     chosen = result.chosen
     return {
         "location": chosen.region,
@@ -262,6 +266,7 @@ def _deployment_cli_result(result, *, skip_preflight, include_identifiers):
         )
     else:
         logger.warning(_PREFLIGHT_DISCLAIMER)
+        _warn_quota_headroom(result.preflight.warnings)
 
     if result.outcome == "blocked":
         blockers = result.preflight.blocker_summary

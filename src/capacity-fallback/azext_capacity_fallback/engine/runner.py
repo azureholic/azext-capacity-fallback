@@ -160,6 +160,7 @@ def _execute_candidate(
         progress.last_failure = classify_failure(
             stdout=progress.last_command_result.stdout,
             stderr=progress.last_command_result.stderr,
+            executable=rendered_command[0],
         )
         progress.attempts.append(
             _attempt_record(
