@@ -12,7 +12,7 @@ _REDACTED = "[REDACTED]"
 _AUTHORIZATION_NAME = r"(?:proxy[_-]?)?authorization"
 _CONNECTION_FIELD_NAME = r"[\w-]*connection[_ -]?strings?"
 _SECRET_FIELD_NAME = (
-    r"shared[_-]?access[_-]?signature|client[_-]?key[_-]?data|keys?|pwd|"
+    r"shared[_-]?access[_-]?signature|client[_-]?key[_-]?data|(?:function|system)[_-]?keys?|keys?|pwd|"
     r"[\w-]*(?:(?:access|account|api|master|private|primary|secondary)[_-]?keys?|"
     r"credentials?|passwords?|secrets?|tokens?)"
 )
@@ -45,6 +45,7 @@ _COMMAND_IDENTIFIER_NAME = (
     r"""target|tenant(?:[_-]?(?:id|name))?|workload"""
 )
 _COMMAND_IDENTIFIER_KEY = re.compile(_COMMAND_IDENTIFIER_NAME)
+_PRIVATE_KEY_HEADER = r"-----BEGIN (?P<private_key>(?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?)-----"
 _FIELD_OR_JSON = re.compile(
     r"""(?i)(?<![\w-])(?:"""
     rf"""(?P<header>["']?{_AUTHORIZATION_NAME}["']?[ \t]*[:=][ \t]*|--{_AUTHORIZATION_NAME}{_OPTION_SEPARATOR})|"""
@@ -52,7 +53,8 @@ _FIELD_OR_JSON = re.compile(
     rf"""["']?(?:{_SECRET_FIELD_NAME})["']?\s*[:=]\s*|"""
     rf"""--(?:{_CONNECTION_FIELD_NAME}|{_SECRET_FIELD_NAME}){_OPTION_SEPARATOR}|"""
     rf"""(?P<identifier>["']?(?:{_COMMAND_IDENTIFIER_NAME})["']?\s*[:=]\s*|"""
-    rf"""(?:--(?:{_COMMAND_IDENTIFIER_NAME}|subscription)|-[gn]){_OPTION_SEPARATOR}))|(?P<json>[{{\["])"""
+    rf"""(?:--(?:{_COMMAND_IDENTIFIER_NAME}|subscription)|-[gn]){_OPTION_SEPARATOR}))"""
+    rf"""|{_PRIVATE_KEY_HEADER}|(?P<json>[{{\["])"""
 )
 # Unquoted authorization headers can contain a scheme and multiple credential tokens.
 _HEADER_VALUE = re.compile(r"[^ \t\r\n][^\r\n]*")
@@ -134,6 +136,11 @@ def _redact_fields(text: str, *, include_identifiers: bool, command_diagnostics:
                 command_diagnostics=command_diagnostics,
             )
             parts.extend((text[cursor:marker.start()], json.dumps(safe)))
+        elif marker["private_key"]:
+            boundary = f"-----END {marker['private_key']}-----"
+            closing = text.find(boundary, marker.end())
+            end = closing + len(boundary) if closing >= 0 else len(text)
+            parts.extend((text[cursor:marker.start()], _REDACTED))
         else:
             if marker["identifier"] and (include_identifiers or not command_diagnostics):
                 continue

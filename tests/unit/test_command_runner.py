@@ -376,6 +376,38 @@ class CommandRunnerTests(unittest.TestCase):
                     json.loads(diagnostic.removeprefix("stderr: ")), dict.fromkeys(response, "[REDACTED]"),
                 )
 
+    def test_redacts_functions_host_key_maps_in_both_identifier_modes(self):
+        response = {
+            "functionKeys": {"default": "SYNTHETIC_FUNCTION_KEY"},
+            "masterKey": "SYNTHETIC_MASTER_KEY",
+            "systemKeys": {"service": "SYNTHETIC_SYSTEM_KEY"},
+        }
+        result = CommandResult(1, "", json.dumps({**response, "status": "failed"}))
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                diagnostic = result.redacted_diagnostics(include_identifiers=include_identifiers)
+                self.assertEqual(
+                    json.loads(diagnostic.removeprefix("stderr: ")),
+                    {**dict.fromkeys(response, "[REDACTED]"), "status": "failed"},
+                )
+
+    def test_redacts_complete_and_truncated_private_key_blocks(self):
+        certificate = "-----BEGIN CERTIFICATE-----\nSYNTHETIC_PUBLIC_CERTIFICATE\n-----END CERTIFICATE-----"
+        for label, suffix in (("PRIVATE KEY", "\nrequest failed"), ("OPENSSH PRIVATE KEY", "")):
+            raw = f"-----BEGIN {label}-----\nSYNTHETIC_PRIVATE_KEY_DATA"
+            if suffix:
+                raw += f"\n-----END {label}-----{suffix}"
+            result = CommandResult(1, raw, json.dumps({"debug": raw, "certificate": certificate}))
+            for include_identifiers in (False, True):
+                with self.subTest(label=label, include_identifiers=include_identifiers):
+                    stderr, stdout = result.redacted_diagnostics(
+                        include_identifiers=include_identifiers,
+                    ).split("\nstdout: ", 1)
+                    self.assertEqual(stdout, "[REDACTED]" + suffix)
+                    self.assertEqual(json.loads(stderr.removeprefix("stderr: ")), {
+                        "debug": "[REDACTED]" + suffix, "certificate": certificate,
+                    })
+
     def test_redacts_key_vault_secret_bundles_in_both_identifier_modes(self):
         identifier = "https://synthetic-vault.example.test/secrets/synthetic-name/synthetic-version"
         result = CommandResult(1, "", json.dumps({
