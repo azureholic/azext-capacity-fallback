@@ -32,7 +32,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install pinned offline test dependencies
         run: python -m pip install -r tests/requirements-ci.txt
-      - name: Run unit, schema, and wheel checks
+      - name: Run unit, adapter, schema, and isolated wheel checks
         env:
           AZCAP_OFFLINE_ONLY: "1"
         run: python tests/run_checks.py --skip-azdev

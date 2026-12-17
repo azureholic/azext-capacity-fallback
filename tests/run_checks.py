@@ -270,6 +270,21 @@ def build_and_check_wheel(env, temporary_root):
         cwd=temporary_root,
         env=resource_env,
     )
+    run_checked(
+        [
+            sys.executable,
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            str(TESTS_ROOT / "unit"),
+            "-p",
+            "test_integration_adapters.py",
+            "-v",
+        ],
+        cwd=temporary_root,
+        env=resource_env,
+    )
 
 
 def run_azdev_checks(env):
