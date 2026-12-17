@@ -9,6 +9,11 @@ undecodable JSON error documents (including duplicate object keys) and
 unidentified entries in error arrays also stop fallback. Explicit
 informational or warning diagnostics do not count as errors.
 
+For Azure CLI text, `Exception Details:` can contain the first indented error
+on the same line or on the next line. The matching `Code:`, `Message:`, and
+`Target:` lines may precede the header. Independent errors still stop fallback
+when their class is unknown or conflicts with another error.
+
 For AzureRM diagnostics, an operation prefix such as `creating ...:` or
 `waiting for creation ...:` can precede `Code=...` or an explicit HTTP error
 code. Plain-text prefixes are recognized for direct `terraform` invocations.

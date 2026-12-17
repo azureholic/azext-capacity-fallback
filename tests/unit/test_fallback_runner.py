@@ -145,6 +145,28 @@ class FallbackRunnerTests(unittest.TestCase):
                 self.assertEqual(result.outcome, expected)
                 self.assertEqual(run.call_count, attempts)
 
+    def test_retries_nested_cli_capacity_failure_with_inline_exception_details(self):
+        selected_plan = plan(attempts={"maxTotal": 2, "perCandidateRetries": 1, "backoffSeconds": 0})
+        diagnostic = (
+            "ERROR: (DeploymentFailed) Deployment failed.\n"
+            "Code: DeploymentFailed\nMessage: Deployment failed.\nTarget: example-deployment\n"
+            "Exception Details:\t(ResourceDeploymentFailure) Operation failed.\n"
+            "\tCode: ResourceDeploymentFailure\n\tMessage: Operation failed.\n"
+            "\tException Details:\t(AllocationFailed) Could not allocate capacity.\n"
+            "\t\tCode: AllocationFailed\n\t\tMessage: Could not allocate capacity."
+        )
+        with patch(
+            "azext_capacity_fallback.engine.runner.run_command",
+            side_effect=(CommandResult(1, "", diagnostic), process()),
+        ) as run:
+            result = run_deployment(
+                selected_plan, ["deploy"], provider=None, subscription_id=SUBSCRIPTION, skip_preflight=True,
+            )
+
+        self.assertEqual(result.outcome, "deployed")
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(result.attempts[0]["errorCode"], "AllocationFailed")
+
     def test_global_budget_counts_retries_and_marks_later_candidate_as_skipped(self):
         selected_plan = plan(
             regions=("region-a", "region-b"),

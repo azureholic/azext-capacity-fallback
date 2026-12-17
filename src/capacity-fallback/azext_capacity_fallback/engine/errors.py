@@ -36,6 +36,9 @@ _TEXT_CODE = re.compile(
     re.IGNORECASE,
 )
 _MESSAGE_FIELD = re.compile(r"^message\s*[:=]\s*", re.IGNORECASE)
+_CLI_INLINE_DETAILS = re.compile(r"(?im)^([ \t]*)Exception Details:(?=[ \t]+\()")
+_CLI_CODE_METADATA = re.compile(r"^code:[ \t]*([A-Za-z][A-Za-z0-9_]*)$", re.IGNORECASE)
+_CLI_MESSAGE_METADATA = re.compile(r"^(?:message|target):", re.IGNORECASE)
 _ERROR_DIAGNOSTIC = re.compile(r"^error:\s*\S", re.IGNORECASE)
 _PYTHON_TRACEBACK = re.compile(r"(?:\+[ \t]*)?(?:Exception Group )?Traceback \(most recent call last\):")
 
@@ -135,18 +138,32 @@ def _structured_errors(value: object, rules: _Rules) -> Iterator[DeploymentFailu
     yield from nested
 
 
-def _has_text_details(lines: list[str], index: int) -> bool:
-    if index + 2 >= len(lines) or lines[index + 1].strip().casefold() != "exception details:":
-        return False
-    parent, child = lines[index], lines[index + 2]
-    detail = child.lstrip()
-    return len(child) - len(detail) > len(parent) - len(parent.lstrip()) and _TEXT_CODE.match(detail) is not None
+def _has_text_details(lines: list[str], index: int, code: str, *, cli_heading: bool) -> bool:
+    parent = lines[index]
+    parent_indent = len(parent) - len(parent.lstrip())
+    for next_index in range(index + 1, len(lines) - 1):
+        raw_line = lines[next_index]
+        if len(raw_line) - len(raw_line.lstrip()) != parent_indent:
+            break
+        line = raw_line.strip()
+        if line.casefold() == "exception details:":
+            child = lines[next_index + 1]
+            detail = child.lstrip()
+            return len(child) - len(detail) > parent_indent and _TEXT_CODE.match(detail) is not None
+        if cli_heading and next_index == index + 1:
+            metadata = _CLI_CODE_METADATA.fullmatch(line)
+            if metadata and metadata[1].casefold() == code.casefold():
+                continue
+        if not _CLI_MESSAGE_METADATA.match(line):
+            break
+    return False
 
 
 def _text_errors(
     text: str, rules: _Rules, *, before_structured_error: bool = False, terraform: bool = False
 ) -> Iterator[DeploymentFailure]:
-    lines = text.splitlines()
+    # AAZ can put its first tab-indented child on the details header line.
+    lines = _CLI_INLINE_DETAILS.sub(r"\g<0>\n\1", text).splitlines()
     for index, raw_line in enumerate(lines):
         line = raw_line.strip()
         if _PYTHON_TRACEBACK.fullmatch(line):
@@ -166,7 +183,7 @@ def _text_errors(
             continue
         code = match["cli"] or match["field"] or match["provider"]
         if code.casefold() in rules.wrappers:
-            if not (is_json_prefix or _has_text_details(lines, index)):
+            if not (is_json_prefix or _has_text_details(lines, index, code, cli_heading=match["cli"] is not None)):
                 yield DeploymentFailure(_STOP)
             continue
         message = line[match.end():].lstrip("\"' :")

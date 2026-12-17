@@ -61,9 +61,27 @@ class ErrorClassifierTests(unittest.TestCase):
             {"stderr": f"{capacity}\n{wrapper}"},
             {"stderr": f"{wrapper}\nException Details:\n{capacity}"},
             {"stderr": f"{wrapper}\nException Details:\n\t(AllocationFailed) Failed.\n{wrapper}"},
+            {"stderr": f"{wrapper}\nCode: DeploymentFailed\nMessage: Failed.\n{wrapper}\n"
+                       "Exception Details:\t(AllocationFailed) Failed."},
+            {"stderr": "Code: DeploymentFailed\nCode: DeploymentFailed\n"
+                       "Exception Details:\t(AllocationFailed) Failed."},
         ):
             with self.subTest(streams=streams):
                 self.assertEqual(classify_failure(**streams), DeploymentFailure("STOP"))
+
+    def test_cli_inline_details_do_not_hide_non_capacity_siblings(self):
+        wrapper = "ERROR: (DeploymentFailed) Failed.\nCode: DeploymentFailed\nMessage: Failed."
+        capacity = (
+            "Exception Details:\t(AllocationFailed) Unavailable.\n"
+            "\tCode: AllocationFailed\n\tMessage: Unavailable."
+        )
+        for code, expected in (("RequestDisallowedByPolicy", "RequestDisallowedByPolicy"), ("None", None)):
+            with self.subTest(code=code):
+                sibling = f"\t({code}) Rejected.\n\tCode: {code}\n\tMessage: Rejected."
+                self.assertEqual(
+                    classify_failure(stderr=f"{wrapper}\n{capacity}{sibling}"),
+                    DeploymentFailure("STOP", expected),
+                )
 
     def test_azapi_boxed_response_and_independent_local_error(self):
         capacity = (
