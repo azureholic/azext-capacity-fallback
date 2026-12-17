@@ -183,13 +183,13 @@ def deploy(
     params_file_mode=False,
     skip_preflight=False,
     include_identifiers=False,
-    command=None,
+    deployment_command=None,
 ):
     """Run a wrapped deployment command with bounded, residency-safe fallback."""
     explicit_subscription = _explicit_subscription_id(cmd, subscription)
     capacity_plan = _validate_plan(plan, explicit_subscription)
     try:
-        normalize_command(command)
+        normalize_command(deployment_command)
     except CommandRenderError as error:
         logger.error("Invalid wrapped deployment command: %s", error)
         raise SystemExit(2) from None
@@ -206,7 +206,7 @@ def deploy(
     try:
         result = run_deployment(
             capacity_plan,
-            command,
+            deployment_command,
             provider=None if skip_preflight else AzCliProvider(cli_ctx),
             subscription_id=target_subscription,
             skip_preflight=skip_preflight,

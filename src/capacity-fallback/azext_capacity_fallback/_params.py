@@ -54,8 +54,9 @@ def load_arguments(loader):
             action="store_true",
             help="Include subscription and workload identifiers in the private decision log.",
         )
-        context.argument(
-            "command", options_list=["command"], nargs=argparse.REMAINDER,
+        context.positional(
+            "deployment_command",
+            nargs=argparse.REMAINDER,
             help="Wrapped deployment command and arguments after '--'.",
         )
 

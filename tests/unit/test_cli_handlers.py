@@ -75,7 +75,7 @@ class CliHandlerTests(TestCase):
             preflight(None, path)
         self.assertEqual(raised.exception.code, 21)
         with self.assertRaises(SystemExit) as raised:
-            deploy(None, path, command=["--", "echo", "deployment"])
+            deploy(None, path, deployment_command=["--", "echo", "deployment"])
         self.assertEqual(raised.exception.code, 21)
 
     def test_deploy_preserves_success_blocked_exhausted_and_stop_exit_codes(self):
@@ -111,7 +111,7 @@ class CliHandlerTests(TestCase):
                         returned = deploy(
                             command_context,
                             path,
-                            command=["--", "echo", "deployment"],
+                            deployment_command=["--", "echo", "deployment"],
                         )
                         self.assertEqual(
                             returned,
@@ -127,7 +127,7 @@ class CliHandlerTests(TestCase):
                             deploy(
                                 command_context,
                                 path,
-                                command=["--", "echo", "deployment"],
+                                deployment_command=["--", "echo", "deployment"],
                             )
                         self.assertEqual(raised.exception.code, expected_code)
 
@@ -137,7 +137,7 @@ class CliHandlerTests(TestCase):
             deploy(None, path)
         self.assertEqual(raised.exception.code, 2)
         with self.assertRaises(SystemExit) as raised:
-            deploy(None, path, command=["--"])
+            deploy(None, path, deployment_command=["--"])
         self.assertEqual(raised.exception.code, 2)
 
     def test_explicit_subscription_conflict_is_exit_two(self):
