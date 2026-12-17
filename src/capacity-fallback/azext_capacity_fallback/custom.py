@@ -1,10 +1,22 @@
 """CLI boundary handlers for commands under active development."""
 
+from collections.abc import Mapping
+
+from azure.cli.core._profile import Profile
+from knack.util import CLIError
 from knack.log import get_logger
 
+from .engine.candidates import CandidateError
 from .engine.plan import PlanError, PlanReadError, load_plan
+from .engine.preflight import PreflightError, evaluate_preflight
+from .providers.az_cli import AzCliProvider, ProviderError
 
 logger = get_logger(__name__)
+
+_PREFLIGHT_DISCLAIMER = (
+    "Pre-flight confirms access and quota only. Capacity is confirmed only by deployment "
+    "or a capacity reservation."
+)
 
 
 def _validate_plan(path, subscription=None):
@@ -18,6 +30,31 @@ def _validate_plan(path, subscription=None):
         raise SystemExit(21) from None
 
 
+def _explicit_subscription_id(cmd, subscription):
+    if not subscription:
+        return None
+    cli_ctx = getattr(cmd, "cli_ctx", None)
+    if cli_ctx is None:
+        return subscription
+    try:
+        return Profile(cli_ctx).get_subscription(subscription)["id"]
+    except (CLIError, KeyError):
+        logger.error("Could not resolve the explicit Azure subscription.")
+        raise SystemExit(2) from None
+
+
+def _active_subscription_id(cli_ctx):
+    data = getattr(cli_ctx, "data", {})
+    subscription_id = data.get("subscription_id") if isinstance(data, Mapping) else None
+    if subscription_id:
+        return subscription_id
+    try:
+        return Profile(cli_ctx).get_subscription_id()
+    except CLIError:
+        logger.error("Could not resolve the active Azure subscription.")
+        raise SystemExit(21) from None
+
+
 def _unavailable(command):
     logger.error(
         "The %s command is registered for help and validation; its capacity provider "
@@ -28,10 +65,57 @@ def _unavailable(command):
 
 
 # Azure CLI injects `cmd` into custom command handlers as part of this signature.
-def preflight(cmd, plan, subscription=None):  # pylint: disable=unused-argument
-    """Validate a plan before provider-backed pre-flight is implemented."""
-    _validate_plan(plan, subscription)
-    _unavailable("preflight")
+def preflight(cmd, plan, subscription=None):
+    """Run a read-only access, quota and zone evaluation."""
+    explicit_subscription = _explicit_subscription_id(cmd, subscription)
+    capacity_plan = _validate_plan(plan, explicit_subscription)
+    cli_ctx = getattr(cmd, "cli_ctx", None)
+    if cli_ctx is None:
+        logger.error("Azure CLI context is required for pre-flight.")
+        raise SystemExit(21)
+    target_subscription = (
+        capacity_plan.get("subscriptionId")
+        or explicit_subscription
+        or _active_subscription_id(cli_ctx)
+    )
+    try:
+        result = evaluate_preflight(capacity_plan, AzCliProvider(cli_ctx), target_subscription)
+    except (ProviderError, PreflightError, CandidateError, KeyError):
+        logger.error("Capacity pre-flight failed; no placement decision was produced.")
+        raise SystemExit(21) from None
+
+    logger.warning(_PREFLIGHT_DISCLAIMER)
+    if result.chosen is None:
+        blockers = result.blocker_summary
+        logger.error(
+            "No viable placement passed pre-flight (access=%d, quota=%d, zones=%d).",
+            blockers["access"],
+            blockers["quota"],
+            blockers["zones"],
+        )
+        raise SystemExit(10)
+
+    for warning in result.warnings:
+        logger.warning(
+            "Projected %s vCPU quota usage is %.1f%% of its limit.",
+            warning.quota,
+            warning.projected_percent,
+        )
+    chosen = result.chosen
+    return {
+        "location": chosen.region,
+        "vmSize": chosen.size,
+        "zones": list(chosen.zones or ()),
+        "outcome": result.outcome,
+        "viableCandidates": [
+            {
+                "location": candidate.region,
+                "vmSize": candidate.size,
+                "zones": list(candidate.zones or ()),
+            }
+            for candidate in result.viable
+        ],
+    }
 
 
 def deploy(cmd, plan, subscription=None):  # pylint: disable=unused-argument
