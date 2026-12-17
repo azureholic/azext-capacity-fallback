@@ -429,19 +429,35 @@ class CommandRunnerTests(unittest.TestCase):
         settings = [
             {"name": "CLIENT_SECRET", "value": "SYNTHETIC_CLIENT_SECRET"},
             {"name": "Api-Key", "value": {"current": "SYNTHETIC_API_KEY"}},
+            {"name": "AZURE_OPENAI_KEY", "value": "SYNTHETIC_SERVICE_KEY"},
             {"name": "LOG_LEVEL", "value": "info"},
         ]
-        raw = json.dumps(settings)
+        raw = json.dumps(settings, indent=2)
         result = CommandResult(1, raw, json.dumps({"message": raw}))
         for include_identifiers in (False, True):
             with self.subTest(include_identifiers=include_identifiers):
                 stderr, stdout = result.redacted_diagnostics(include_identifiers=include_identifiers).splitlines()
                 expected = [
                     {"name": setting["name"] if include_identifiers else "[REDACTED]", "value": value}
-                    for setting, value in zip(settings, ("[REDACTED]", "[REDACTED]", "info"))
+                    for setting, value in zip(settings, ("[REDACTED]", "[REDACTED]", "[REDACTED]", "info"))
                 ]
                 self.assertEqual(json.loads(stdout.removeprefix("stdout: ")), expected)
                 self.assertEqual(json.loads(json.loads(stderr.removeprefix("stderr: "))["message"]), expected)
+
+    def test_suppresses_yaml_name_value_records_in_raw_and_encoded_diagnostics(self):
+        for raw in (
+            "- name: CLIENT_SECRET\n  value: SYNTHETIC_SECRET",
+            '- value: "SYNTHETIC_SECRET"\n  "name": AZURE_OPENAI_KEY',
+            "{name: API_KEY, value: SYNTHETIC_SECRET}",
+        ):
+            result = CommandResult(1, raw, json.dumps({"message": raw}))
+            for include_identifiers in (False, True):
+                with self.subTest(raw=raw, include_identifiers=include_identifiers):
+                    stderr, stdout = result.redacted_diagnostics(
+                        include_identifiers=include_identifiers,
+                    ).split("\nstdout: ", 1)
+                    self.assertEqual(stdout, "[REDACTED]")
+                    self.assertEqual(json.loads(stderr.removeprefix("stderr: ")), {"message": "[REDACTED]"})
 
     def test_redacts_space_separated_secret_switches_in_both_identifier_modes(self):
         prefix = "ERROR: unrecognized arguments: "

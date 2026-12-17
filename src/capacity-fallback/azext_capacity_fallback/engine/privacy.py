@@ -38,6 +38,7 @@ _QUOTE_START = re.compile(r"""\s*(?=["'])""")
 # Keep doubled quotes inside the value, even after a backslash or if truncated.
 _QUOTED_SECRET = re.compile(r"""(?:"(?:\\(?="")|\\.|""|[^"\\])*+"|'(?:\\(?='')|\\.|''|[^'\\])*+')""")
 _YAML_BLOCK = re.compile(r"\s*[|>](?:[1-9][+-]?|[+-][1-9]?)?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|\Z)")
+_YAML_VALUE_FIELD = re.compile(r"""(?im)(?:^[ \t]*(?:-[ \t]+)?|[,{][ \t]*)["']?value["']?\s*:""")
 _OPTION_SEPARATOR = r"(?:=[ \t]*|[ \t]+(?=\S))"
 _COMMAND_IDENTIFIER_NAME = (
     r"""customer(?:[_-]?(?:id|name))?|id|name|resource[_-]?group"""
@@ -52,7 +53,8 @@ _FIELD_OR_JSON = re.compile(
     rf"""(?P<connection>["']?{_CONNECTION_FIELD_NAME}["']?\s*[:=]\s*)|"""
     rf"""["']?(?:{_SECRET_FIELD_NAME})["']?\s*[:=]\s*|"""
     rf"""--(?:{_CONNECTION_FIELD_NAME}|{_SECRET_FIELD_NAME}){_OPTION_SEPARATOR}|"""
-    rf"""(?P<identifier>["']?(?:{_COMMAND_IDENTIFIER_NAME})["']?\s*[:=]\s*|"""
+    rf"""(?P<identifier>(?P<yaml_name>["']?name["']?\s*:\s*)|"""
+    rf"""["']?(?:{_COMMAND_IDENTIFIER_NAME})["']?\s*[:=]\s*|"""
     rf"""(?:--(?:{_COMMAND_IDENTIFIER_NAME}|subscription)|-[gn]){_OPTION_SEPARATOR}))"""
     rf"""|{_PRIVATE_KEY_HEADER}|(?P<json>[{{\["])"""
 )
@@ -123,6 +125,7 @@ def _secret_end(text: str, offset: int, marker: re.Match[str]) -> int:
 def _redact_fields(text: str, *, include_identifiers: bool, command_diagnostics: bool) -> str:
     parts = []
     cursor = 0
+    has_yaml_value = _YAML_VALUE_FIELD.search(text) is not None
     for marker in _FIELD_OR_JSON.finditer(text):
         if marker.start() < cursor:
             continue
@@ -136,6 +139,9 @@ def _redact_fields(text: str, *, include_identifiers: bool, command_diagnostics:
                 command_diagnostics=command_diagnostics,
             )
             parts.extend((text[cursor:marker.start()], json.dumps(safe)))
+        elif marker["yaml_name"] and has_yaml_value:
+            # Outside parsed JSON, there is no reliable association between names and values.
+            return _REDACTED
         elif marker["private_key"]:
             boundary = f"-----END {marker['private_key']}-----"
             closing = text.find(boundary, marker.end())
@@ -191,6 +197,13 @@ def _normalize_key(key: str) -> str:
     return re.sub(r"[^a-z0-9]", "", strip_terminal_styling(key).casefold())
 
 
+def _is_secret_setting_name(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    name = _normalize_key(value)
+    return name.endswith(("key", "keys")) or _SECRET_KEY.fullmatch(name) is not None
+
+
 def _sanitize_value(
     value: object, *, key: str, include_identifiers: bool, command_diagnostics: bool
 ) -> object:
@@ -203,12 +216,11 @@ def _sanitize_value(
         return _REDACTED
     if isinstance(value, Mapping):
         identifier = value.get("id")
-        setting_name = value.get("name")
         sensitive = (
             value.get("sensitive") is True
             or isinstance(value.get("keyName"), str)
             or (isinstance(identifier, str) and _SECRET_BUNDLE_ID.fullmatch(identifier))
-            or (isinstance(setting_name, str) and _SECRET_KEY.fullmatch(_normalize_key(setting_name)))
+            or _is_secret_setting_name(value.get("name"))
         )
         return {
             str(child_key): _REDACTED if sensitive and child_key == "value" else _sanitize_value(

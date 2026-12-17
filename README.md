@@ -90,8 +90,10 @@ meanings.
   [Functions host keys](https://learn.microsoft.com/en-us/rest/api/appservice/web-apps/list-host-keys),
   Terraform outputs marked sensitive,
   [kubeconfig `client-key-data`](https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/#AuthInfo),
-  and values of secret-named settings such as `CLIENT_SECRET`. They also redact
-  connection-string fields and passwords, including `Pwd` and
+  and values of secret-named settings such as `CLIENT_SECRET` and
+  `AZURE_OPENAI_KEY`. YAML-style `name`/`value` diagnostics are suppressed
+  rather than replayed. Diagnostics also redact connection-string fields and
+  passwords, including `Pwd` and
   [doubled quote escapes](https://learn.microsoft.com/en-us/sql/connect/ado-net/connection-strings#quote-values).
   Standalone PEM and OpenSSH private-key blocks are redacted in text and inside
   JSON strings, even if the closing marker is missing.
