@@ -355,6 +355,10 @@ Renders a decision log as Markdown (for PR comments, job summaries, or attaching
 
 When outcome is `exhausted` or blocked by quota, generate `azcap-request-draft.md` pre-filled with: service type, region(s) + reason placeholder, zone need, ranked sizes, quantity and vCPUs, alternatives tried with results, error codes, quota position, and placeholders for business impact, dates and support request numbers. This is a draft for a human; the tool never files anything.
 
+The file is created in the current working directory only when
+`--emit-request-draft` is explicitly supplied. Identifiers remain redacted
+unless `--include-identifiers` is also supplied; secrets are always redacted.
+
 ## 10. Extensibility
 
 - `IAzureCapacityProvider` Python protocol: `get_sku_availability`, `get_quota_usage`, `get_zone_mappings`, `new_capacity_probe`, `remove_capacity_probe`. Ship `AzCliProvider` and `MockProvider` (fixtures from JSON files). The provider receives the Azure CLI context for credentials, subscription validation, and cloud endpoints; the pure engine does not import CLI-core APIs.

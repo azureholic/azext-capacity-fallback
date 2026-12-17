@@ -30,7 +30,8 @@ long-summary: |
   --skip-preflight still enforces residency and requires zones.mode 'none' or
   'explicit'; zone mode 'any' requires discovery. Decision logs redact
   identifiers unless --include-identifiers is supplied; secrets are always
-  redacted.
+  redacted. --emit-request-draft writes a human-reviewed draft only for
+  quota-blocked or exhausted runs; it never files a support request.
 """
 
 helps["capacity-fallback explain"] = """

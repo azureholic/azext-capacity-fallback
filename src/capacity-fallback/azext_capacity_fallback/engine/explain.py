@@ -1,18 +1,14 @@
 """Offline validation and Markdown rendering for decision logs."""
 
-import html
 import json
-import re
 from collections.abc import Mapping, Sequence
 from importlib.resources import files
 from pathlib import Path
 from typing import cast
 
 from .constants import CAPACITY_DISCLAIMER
+from .markdown import escape_markdown
 from .privacy import sanitize_command_output, sanitize_value
-
-
-_MARKDOWN_SPECIAL = re.compile(r"([\\`*_{}\[\]()#+\-.!|>])")
 
 
 class ExplainError(ValueError):
@@ -93,12 +89,6 @@ def _array(value: object, label: str) -> Sequence[object]:
     return value
 
 
-def _escape_markdown(value: object) -> str:
-    text = str(value).replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
-    text = html.escape(text, quote=False)
-    return _MARKDOWN_SPECIAL.sub(r"\\\1", text)
-
-
 def _zone_label(zones: object) -> str:
     zone_data = _mapping(zones, "zone request")
     mode = zone_data.get("mode")
@@ -115,9 +105,9 @@ def _placement_label(placement: object) -> str:
     zones = _array(details.get("zones"), "placement zones")
     zone_label = ", ".join(str(zone) for zone in zones) if zones else "regional"
     return (
-        f"Region `{_escape_markdown(details.get('region', ''))}`, "
-        f"size `{_escape_markdown(details.get('size', ''))}`, "
-        f"zones `{_escape_markdown(zone_label)}`"
+        f"Region `{escape_markdown(details.get('region', ''))}`, "
+        f"size `{escape_markdown(details.get('size', ''))}`, "
+        f"zones `{escape_markdown(zone_label)}`"
     )
 
 
@@ -130,11 +120,11 @@ def render_decision_markdown(decision: Mapping[str, object]) -> str:
     lines = [
         "# Capacity-fallback decision report",
         "",
-        f"- **Outcome:** {_escape_markdown(safe.get('outcome', ''))}",
-        f"- **Requested instances:** {_escape_markdown(requested.get('instances', ''))}",
-        f"- **Zone request:** {_escape_markdown(_zone_label(requested.get('zones')))}",
+        f"- **Outcome:** {escape_markdown(safe.get('outcome', ''))}",
+        f"- **Requested instances:** {escape_markdown(requested.get('instances', ''))}",
+        f"- **Zone request:** {escape_markdown(_zone_label(requested.get('zones')))}",
         "",
-        f"> {_escape_markdown(CAPACITY_DISCLAIMER)}",
+        f"> {escape_markdown(CAPACITY_DISCLAIMER)}",
         "",
         "## Chosen placement",
         "",
@@ -148,9 +138,9 @@ def render_decision_markdown(decision: Mapping[str, object]) -> str:
             for entry in _array(entries, "zone mapping entries"):
                 mapping = _mapping(entry, "zone mapping entry")
                 lines.append(
-                    f"| {_escape_markdown(region)} "
-                    f"| {_escape_markdown(mapping.get('logical', ''))} "
-                    f"| {_escape_markdown(mapping.get('physical', ''))} |"
+                    f"| {escape_markdown(region)} "
+                    f"| {escape_markdown(mapping.get('logical', ''))} "
+                    f"| {escape_markdown(mapping.get('physical', ''))} |"
                 )
     else:
         lines.append("No zone mappings were recorded.")
@@ -169,14 +159,14 @@ def render_decision_markdown(decision: Mapping[str, object]) -> str:
             zone_text = ", ".join(str(zone) for zone in zones) if zones else "regional"
             reason = attempt.get("errorCode") or attempt.get("reason") or ""
             lines.append(
-                f"| {_escape_markdown(attempt.get('n', ''))} "
-                f"| {_escape_markdown(attempt.get('phase', ''))} "
-                f"| {_escape_markdown(attempt.get('region', ''))} "
-                f"| {_escape_markdown(attempt.get('size', ''))} "
-                f"| {_escape_markdown(zone_text)} "
-                f"| {_escape_markdown(attempt.get('result', ''))} "
-                f"| {_escape_markdown(attempt.get('class', ''))} "
-                f"| {_escape_markdown(reason)} |"
+                f"| {escape_markdown(attempt.get('n', ''))} "
+                f"| {escape_markdown(attempt.get('phase', ''))} "
+                f"| {escape_markdown(attempt.get('region', ''))} "
+                f"| {escape_markdown(attempt.get('size', ''))} "
+                f"| {escape_markdown(zone_text)} "
+                f"| {escape_markdown(attempt.get('result', ''))} "
+                f"| {escape_markdown(attempt.get('class', ''))} "
+                f"| {escape_markdown(reason)} |"
             )
     else:
         lines.append("| - | - | - | - | - | No attempts recorded | - | - |")
@@ -184,7 +174,7 @@ def render_decision_markdown(decision: Mapping[str, object]) -> str:
     notes = _array(safe.get("notes", []), "notes")
     lines.extend(["", "## Notes", ""])
     if notes:
-        lines.extend(f"- {_escape_markdown(note)}" for note in notes)
+        lines.extend(f"- {escape_markdown(note)}" for note in notes)
     else:
         lines.append("No notes were recorded.")
     return "\n".join(lines) + "\n"

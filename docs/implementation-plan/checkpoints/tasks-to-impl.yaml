@@ -4,10 +4,10 @@ metadata:
   last_updated: "2026-12-17"
 summary:
   total_tasks: 41
-  completed_tasks: 26
+  completed_tasks: 27
   in_progress_tasks: 0
-  pending_tasks: 15
-  completion_percentage: 63.4
+  pending_tasks: 14
+  completion_percentage: 65.9
 tasks:
   - task_id: T000
     description: "Build and verify the development wheel scaffold"
@@ -556,6 +556,34 @@ tasks:
     upstream_trace:
       plan_item: "4.2"
       requirements: ["REQ-020"]
+  - task_id: T033
+    description: "Implement opt-in human-reviewed request drafts"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "docs/capacity-fallback-spec.md"
+        - file: "docs/implementation-plan/plan.md"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_help.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_params.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/custom.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/explain.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/markdown.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/output.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/preflight.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/request_draft.py"
+        - file: "docs/implementation-plan/checkpoints/tasks-to-impl.yaml"
+    verification:
+      build_passed: true
+      test_results:
+        command: "Azure CLI bundled Python 3.14.10 focused request-draft, preflight, and explain unittests"
+        passed: 22
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Verified opt-in/trigger behavior, default identifier redaction, quota usage/limits and derived vCPU demand, draft writing, existing preflight outcomes, and unchanged explain rendering. Draft generation is local only and never submits a request."
+    upstream_trace:
+      plan_item: "5.3"
+      requirements: ["REQ-015", "REQ-018"]
 pending_tasks:
 untracked_changes: []
 validation:

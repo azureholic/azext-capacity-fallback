@@ -54,6 +54,15 @@ def load_arguments(loader):
             action="store_true",
             help="Include subscription and workload identifiers in the private decision log.",
         )
+        context.argument(
+            "emit_request_draft",
+            options_list=["--emit-request-draft"],
+            action="store_true",
+            help=(
+                "Write a human-reviewed request draft for quota-blocked or exhausted runs; "
+                "never file a request."
+            ),
+        )
         context.positional(
             "deployment_command",
             nargs=argparse.REMAINDER,

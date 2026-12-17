@@ -20,9 +20,11 @@ from .engine.output import (
     build_decision_log,
     write_decision_log,
     write_parameter_file,
+    write_request_draft,
 )
 from .engine.parameters import ParameterFormatError
 from .engine.preflight import PreflightError, evaluate_preflight
+from .engine.request_draft import should_emit_request_draft
 from .engine.runner import run_deployment
 from .providers.az_cli import AzCliProvider, ProviderError
 
@@ -183,6 +185,7 @@ def deploy(
     params_file_mode=False,
     skip_preflight=False,
     include_identifiers=False,
+    emit_request_draft=False,
     deployment_command=None,
 ):
     """Run a wrapped deployment command with bounded, residency-safe fallback."""
@@ -234,6 +237,26 @@ def deploy(
         result,
         include_identifiers,
     )
+    if should_emit_request_draft(
+        emit_request_draft,
+        result.outcome,
+        result.preflight.blocker_summary,
+    ):
+        try:
+            write_request_draft(
+                capacity_plan,
+                result.preflight,
+                result.outcome,
+                result.attempts,
+                include_identifiers=include_identifiers,
+            )
+        except OutputError:
+            logger.error("Could not write the requested human-reviewed request draft.")
+            raise SystemExit(21) from None
+        logger.warning(
+            "Wrote %s for human review; no support request was filed.",
+            "azcap-request-draft.md",
+        )
     if skip_preflight:
         logger.warning(
             "Pre-flight was skipped; access, quota, and zone feasibility were not checked."

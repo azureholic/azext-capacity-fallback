@@ -53,6 +53,18 @@ class QuotaWarning:
 
 
 @dataclass(frozen=True)
+class QuotaPosition:
+    """Observed quota usage and requested vCPUs for one quota scope."""
+
+    scope: Literal["family", "regional"]
+    name: str
+    current: int
+    limit: int
+    requested_vcpu: int
+    shortfall_vcpu: int
+
+
+@dataclass(frozen=True)
 class _EvaluationContext:
     plan: Plan
     zone_mappings: Mapping[str, Sequence[ZoneMappingRecord]]
@@ -70,6 +82,10 @@ class PreflightResult:
     warnings: tuple[QuotaWarning, ...]
     blocker_summary: Mapping[Blocker, int]
     vm_families: Mapping[tuple[str, str], str] = field(default_factory=dict)
+    requested_vcpus: Mapping[tuple[str, str], int] = field(default_factory=dict)
+    quota_positions: Mapping[tuple[str, str], tuple[QuotaPosition, ...]] = field(
+        default_factory=dict
+    )
 
     @property
     def chosen(self) -> PlacementCandidate | None:
@@ -279,27 +295,56 @@ def _quota_check(
     sku: Mapping[str, object],
     usage: Mapping[str, tuple[int, int]],
     required_vcpu: int,
-) -> tuple[str | None, int | None, tuple[tuple[str, float], ...]]:
-    family = sku["family"]
-    family_usage = usage.get(family.casefold())
+) -> tuple[
+    str | None,
+    int | None,
+    tuple[tuple[str, float], ...],
+    tuple[QuotaPosition, ...],
+]:
+    family_name = sku.get("family")
+    if not isinstance(family_name, str) or not family_name:
+        raise PreflightError("Azure SKU data is missing the VM family.")
+    family_usage = usage.get(family_name.casefold())
     regional_usage = usage.get("cores")
     if family_usage is None:
         raise PreflightError("Azure compute usage is missing the VM family quota.")
     if regional_usage is None:
         raise PreflightError("Azure compute usage is missing the regional cores quota.")
-    for reason, values in (
-        ("QUOTA_FAMILY_SHORT", family_usage),
-        ("QUOTA_REGIONAL_SHORT", regional_usage),
-    ):
+    positions: list[QuotaPosition] = []
+    rejection_reason = None
+    rejection_shortfall = None
+    quota_checks: tuple[
+        tuple[str, Literal["family", "regional"], str, tuple[int, int]], ...
+    ] = (
+        ("QUOTA_FAMILY_SHORT", "family", family_name, family_usage),
+        ("QUOTA_REGIONAL_SHORT", "regional", "cores", regional_usage),
+    )
+    for reason, scope, name, values in quota_checks:
         current, limit = values
         shortfall = current + required_vcpu - limit
-        if shortfall > 0:
-            return reason, shortfall, ()
+        positions.append(
+            QuotaPosition(
+                scope=scope,
+                name=name,
+                current=current,
+                limit=limit,
+                requested_vcpu=required_vcpu,
+                shortfall_vcpu=max(0, shortfall),
+            )
+        )
+        if shortfall > 0 and rejection_reason is None:
+            rejection_reason = reason
+            rejection_shortfall = shortfall
     projections = []
     for name, (current, limit) in (("family", family_usage), ("regional", regional_usage)):
         if limit:
             projections.append((name, (current + required_vcpu) * 100 / limit))
-    return None, None, tuple(projections)
+    return (
+        rejection_reason,
+        rejection_shortfall,
+        tuple(projections),
+        tuple(positions),
+    )
 
 
 def _evaluate_candidate(
@@ -308,7 +353,12 @@ def _evaluate_candidate(
     sku: Mapping[str, object] | None,
     quota_usage: Mapping[str, tuple[int, int]],
     warned: set[tuple[str, str, str]],
-) -> tuple[CandidateRejection | None, tuple[QuotaWarning, ...]]:
+) -> tuple[
+    CandidateRejection | None,
+    tuple[QuotaWarning, ...],
+    int | None,
+    tuple[QuotaPosition, ...],
+]:
     reason = _access_reason(
         sku,
         candidate,
@@ -317,14 +367,28 @@ def _evaluate_candidate(
         context.plan["zones"]["mode"],
     )
     if reason is not None:
-        return CandidateRejection(candidate, reason), ()
+        return CandidateRejection(candidate, reason), (), None, ()
     assert sku is not None
     required_vcpu = _sku_demand(sku, context.plan["quantity"]["instances"])
-    reason, shortfall, projections = _quota_check(sku, quota_usage, required_vcpu)
+    reason, shortfall, projections, quota_positions = _quota_check(
+        sku,
+        quota_usage,
+        required_vcpu,
+    )
     if reason is not None:
-        return CandidateRejection(candidate, reason, shortfall), ()
+        return (
+            CandidateRejection(candidate, reason, shortfall),
+            (),
+            required_vcpu,
+            quota_positions,
+        )
     if candidate.zones is None:
-        return CandidateRejection(candidate, "ZONES_INSUFFICIENT"), ()
+        return (
+            CandidateRejection(candidate, "ZONES_INSUFFICIENT"),
+            (),
+            required_vcpu,
+            quota_positions,
+        )
     warnings = []
     if context.warning_threshold is not None:
         for quota_name, projected_percent in projections:
@@ -339,7 +403,7 @@ def _evaluate_candidate(
                     )
                 )
                 warned.add(key)
-    return None, tuple(warnings)
+    return None, tuple(warnings), required_vcpu, quota_positions
 
 
 def _load_region_data(
@@ -393,11 +457,15 @@ def _evaluate_candidates(
     list[CandidateRejection],
     list[CandidateEvaluation],
     list[QuotaWarning],
+    dict[tuple[str, str], int],
+    dict[tuple[str, str], tuple[QuotaPosition, ...]],
 ]:
     viable: list[PlacementCandidate] = []
     rejected: list[CandidateRejection] = []
     evaluations: list[CandidateEvaluation] = []
     warnings: list[QuotaWarning] = []
+    requested_vcpus: dict[tuple[str, str], int] = {}
+    quota_positions: dict[tuple[str, str], tuple[QuotaPosition, ...]] = {}
     context = _EvaluationContext(
         plan,
         zone_mappings,
@@ -407,20 +475,23 @@ def _evaluate_candidates(
 
     for candidate in candidates:
         sku = sku_by_region[candidate.region].get(candidate.size)
-        rejection, candidate_warnings = _evaluate_candidate(
+        rejection, candidate_warnings, required_vcpu, positions = _evaluate_candidate(
             context,
             candidate,
             sku,
             quota_by_region[candidate.region],
             warned,
         )
+        if required_vcpu is not None:
+            requested_vcpus[(candidate.region, candidate.size)] = required_vcpu
+            quota_positions[(candidate.region, candidate.size)] = positions
         evaluations.append(CandidateEvaluation(candidate, rejection))
         if rejection is not None:
             rejected.append(rejection)
         else:
             viable.append(candidate)
         warnings.extend(candidate_warnings)
-    return viable, rejected, evaluations, warnings
+    return viable, rejected, evaluations, warnings, requested_vcpus, quota_positions
 
 
 def _blocker_summary(rejected: Sequence[CandidateRejection]) -> dict[Blocker, int]:
@@ -451,7 +522,14 @@ def evaluate_preflight(
         subscription_id,
         zone_mappings,
     )
-    viable, rejected, evaluations, warnings = _evaluate_candidates(
+    (
+        viable,
+        rejected,
+        evaluations,
+        warnings,
+        requested_vcpus,
+        quota_positions,
+    ) = _evaluate_candidates(
         plan,
         expand_candidates(plan, unrestricted_zones),
         sku_by_region,
@@ -472,4 +550,6 @@ def evaluate_preflight(
         warnings=tuple(warnings),
         blocker_summary=_blocker_summary(rejected),
         vm_families=vm_families,
+        requested_vcpus=requested_vcpus,
+        quota_positions=quota_positions,
     )

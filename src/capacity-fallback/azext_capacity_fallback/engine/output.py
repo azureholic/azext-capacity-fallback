@@ -14,6 +14,7 @@ from .parameters import render_parameter_file
 from .plan import Plan
 from .preflight import PreflightResult
 from .privacy import sanitize_text, subscription_hash
+from .request_draft import REQUEST_DRAFT_PATH, render_request_draft
 
 
 DecisionOutcome = Literal["ready", "blocked", "deployed", "exhausted", "failed"]
@@ -146,3 +147,24 @@ def write_parameter_file(
 ) -> Path:
     """Render and write ARM JSON, Bicep parameter, or Terraform variable output."""
     return _write_text(path, render_parameter_file(plan, candidate, path))
+
+
+def write_request_draft(
+    plan: Plan,
+    preflight: PreflightResult,
+    outcome: str,
+    attempts: tuple[Mapping[str, object], ...],
+    *,
+    include_identifiers: bool = False,
+) -> Path:
+    """Write the explicitly requested human-reviewed support draft."""
+    return _write_text(
+        REQUEST_DRAFT_PATH,
+        render_request_draft(
+            plan,
+            preflight,
+            outcome,
+            attempts,
+            include_identifiers=include_identifiers,
+        ),
+    )
