@@ -15,6 +15,27 @@ retry reason.
 Classification returns only the class and a recognized code, not raw diagnostic
 text. Pre-flight reasons are separate from these deployment failure classes.
 
+## Pre-flight placement reasons
+
+The read-only pre-flight reports one of these reasons for each rejected
+candidate. Access, quota, and zone feasibility are distinct; none of them
+proves that Azure has free allocation capacity.
+
+| Reason | Meaning |
+|---|---|
+| `SIZE_UNKNOWN` | The requested VM size was not present in the regional SKU response. |
+| `ACCESS_REGION_RESTRICTED` | The SKU is not offered in the region or Azure marks it unavailable to the subscription there. |
+| `ACCESS_ZONE_RESTRICTED` | An explicitly requested logical zone is not unrestricted and mapped for this subscription. |
+| `ACCESS_OFFER_INELIGIBLE` | The SKU has a `QuotaId` restriction and is not eligible for this subscription's offer. |
+| `QUOTA_FAMILY_SHORT` | Current usage plus required vCPUs exceeds the VM-family quota; the result includes the vCPU shortfall. |
+| `QUOTA_REGIONAL_SHORT` | Current usage plus required vCPUs exceeds the regional core quota; the result includes the vCPU shortfall. |
+| `ZONES_INSUFFICIENT` | Fewer than the configured minimum number of unrestricted, subscription-mapped zones are available. |
+
+Configured quota headroom thresholds produce a warning, not a rejection,
+provided the candidate passes the quota limit itself. A quota/access/zone
+success is not evidence of live capacity; only deployment or an explicitly
+authorized capacity reservation can establish that.
+
 References: Microsoft Learn's [VM allocation failures](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/windows/allocation-failure),
 [AKS allocation failures](https://learn.microsoft.com/en-us/troubleshoot/azure/azure-kubernetes/error-codes/zonalallocation-allocationfailed-error),
 [SKU availability](https://learn.microsoft.com/en-us/azure/azure-resource-manager/troubleshooting/error-sku-not-available),

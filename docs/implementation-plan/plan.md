@@ -184,7 +184,7 @@ redacted schema-valid logs/parameters, and meet the AC1 request budget.
 **Requirements:** REQ-004, REQ-005, REQ-009.
 
 - [x] T011 [US1] [Plan:2.3] Implement `src/capacity-fallback/azext_capacity_fallback/engine/preflight.py` and wire `src/capacity-fallback/azext_capacity_fallback/custom.py`; evaluate C1-C3, derive vCPUs/family from SKU capabilities, check family/regional quota and shortfalls, warn at the configured threshold, and return the first viable placement plus deploy's ordered viable list. Verified: 59 offline unit tests, pylint, and pycodestyle passed. Depends: T004, T007, T009.
-- [ ] T012 [US1] [Plan:2.3] Add `tests/unit/test_preflight.py` covering all C1-C3 reasons, QuotaId restrictions, exact quota equality, shortfalls, warning boundaries, zone feasibility, exits 0/10, blocker summaries, and the capacity disclaimer on diagnostic streams; document every reason in `docs/reason-codes.md`. Depends: T011.
+- [x] T012 [US1] [Plan:2.3] Add `tests/unit/test_preflight.py` covering all C1-C3 reasons, QuotaId restrictions, exact quota equality, shortfalls, warning boundaries, zone feasibility, exits 0/10, blocker summaries, and the capacity disclaimer on diagnostic streams; document every reason in `docs/reason-codes.md`. Verified: 61 offline unit tests, pylint, and pycodestyle passed. Depends: T011.
 
 #### 2.4 Parameter writers and private decision logs
 
