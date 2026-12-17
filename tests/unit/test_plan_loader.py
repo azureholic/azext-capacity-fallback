@@ -184,6 +184,26 @@ sizes: [Standard_D4s_v5, Standard_D2s_v5]
         self.assertEqual(result, {**data, "subscriptionId": SUBSCRIPTION})
         self.assertNotIn("odcr", self.parse(plan_data()))
 
+    def test_rejects_output_destinations_that_resolve_to_the_same_path(self):
+        relative = "synthetic-placement.json"
+        for alias in (relative, os.path.join("output", "..", relative), str(Path.cwd() / relative)):
+            with self.subTest(alias=alias):
+                with self.assertRaisesRegex(
+                    PlanError, r"outputs\.decisionLog and outputs\.paramsFile.*distinct"
+                ) as raised:
+                    self.parse({**plan_data(), "outputs": {"decisionLog": relative, "paramsFile": alias}})
+                self.assertNotIn(relative, str(raised.exception))
+
+    def test_rejects_existing_output_hard_links_to_the_same_file(self):
+        with TemporaryDirectory() as directory:
+            log = Path(directory) / "decision.json"
+            params = Path(directory) / "params.json"
+            log.write_text("unchanged", encoding="utf-8")
+            os.link(log, params)
+            with self.assertRaisesRegex(PlanError, r"outputs\.decisionLog and outputs\.paramsFile.*distinct"):
+                self.parse({**plan_data(), "outputs": {"decisionLog": str(log), "paramsFile": str(params)}})
+            self.assertEqual(log.read_text(encoding="utf-8"), "unchanged")
+
     def test_unimplemented_cleanup_and_odcr_options_are_rejected(self):
         schema_path = files("azext_capacity_fallback").joinpath("schema", "azcap.plan.schema.json")
         validator = Draft202012Validator(json.loads(schema_path.read_text(encoding="utf-8")))

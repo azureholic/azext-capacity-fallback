@@ -55,6 +55,7 @@ _IDENTIFIER_VALUE = re.compile(r"(?:Bearer[ \t]+)?[^\s,;]+", re.IGNORECASE)
 _CONNECTION_VALUE = re.compile(r"[^\r\n]*?(?=;[ \t]*[A-Za-z][\w .-]*=)")
 _JSON = json.JSONDecoder()
 _SAS_QUERY_SIGNATURE = re.compile(r"""(?i)([?&](?:amp;)?sig=)[^&#\s"'<>]+""")
+_URI_USERINFO = re.compile(r"""(?i)(\b[a-z][a-z0-9+.-]*://)[^/?#\s"<>\\]+@(?=[^/?#\s"'<>\\])""")
 _RESOURCE_NAME_IN_PROSE = re.compile(
     r"(?i)(\b(?:name|resource(?:\s+group)?|virtual machine|storage account|deployment)"
     rf"\s+(?:named\s+)?){_QUOTED_VALUE}"
@@ -134,6 +135,7 @@ def _redact_fields(text: str, *, include_identifiers: bool, command_diagnostics:
 def _sanitize_text(
     value: str, *, include_identifiers: bool, command_diagnostics: bool = False
 ) -> str:
+    value = _URI_USERINFO.sub(lambda match: match[1] + _REDACTED + "@", value)
     try:
         value = _redact_fields(
             value, include_identifiers=include_identifiers, command_diagnostics=command_diagnostics

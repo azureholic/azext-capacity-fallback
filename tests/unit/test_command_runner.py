@@ -151,6 +151,26 @@ class CommandRunnerTests(unittest.TestCase):
                 self.assertIn("EndpointSuffix=example.test", diagnostics)
                 self.assertIn("sig=[REDACTED]&sv=example", diagnostics)
 
+    def test_redacts_uri_userinfo_from_text_and_encoded_diagnostics_in_both_identifier_modes(self):
+        diagnostic = (
+            "https://user:SYNTHETIC%20PASSWORD@example.test/path "
+            "postgresql://SYNTHETIC_TOKEN@example.test/database "
+            "https://example.test/contacts/user@example.test"
+        )
+        expected = (
+            "https://[REDACTED]@example.test/path "
+            "postgresql://[REDACTED]@example.test/database "
+            "https://example.test/contacts/user@example.test"
+        )
+        encoded = json.dumps({"detail": diagnostic})
+        result = CommandResult(1, diagnostic, json.dumps({"message": encoded}))
+        for include_identifiers in (False, True):
+            with self.subTest(include_identifiers=include_identifiers):
+                stderr, stdout = result.redacted_diagnostics(include_identifiers=include_identifiers).splitlines()
+                message = json.loads(stderr.removeprefix("stderr: "))["message"]
+                self.assertEqual(json.loads(message), {"detail": expected})
+                self.assertEqual(stdout, "stdout: " + expected)
+
     def test_redacts_password_and_credential_field_variants_in_both_identifier_modes(self):
         stdout = json.dumps({
             "details": {

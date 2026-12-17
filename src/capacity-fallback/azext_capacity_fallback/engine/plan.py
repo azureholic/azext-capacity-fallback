@@ -172,6 +172,22 @@ def _plan_validator():
     return validator_type(schema, format_checker=validator_type.FORMAT_CHECKER)
 
 
+def _validate_output_destinations(outputs: Outputs) -> None:
+    if "decisionLog" not in outputs or "paramsFile" not in outputs:
+        return
+    try:
+        decision = Path(outputs["decisionLog"]).resolve()
+        parameters = Path(outputs["paramsFile"]).resolve()
+        same_destination = decision == parameters or decision.samefile(parameters)
+    except FileNotFoundError:
+        # Distinct output paths need not already exist.
+        return
+    except (OSError, RuntimeError, ValueError):
+        raise PlanError("Could not compare outputs.decisionLog and outputs.paramsFile.") from None
+    if same_destination:
+        raise PlanError("outputs.decisionLog and outputs.paramsFile must have distinct destinations.")
+
+
 def parse_plan(
     text: str,
     *,
@@ -223,6 +239,7 @@ def parse_plan(
         and plan_subscription.lower() != explicit_subscription_id.lower()
     ):
         raise PlanError("Plan subscription and explicit CLI subscription conflict.")
+    _validate_output_destinations(plan.get("outputs", {}))
     return plan
 
 
