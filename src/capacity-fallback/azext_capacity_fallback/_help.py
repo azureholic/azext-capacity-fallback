@@ -15,7 +15,9 @@ type: command
 short-summary: Check access, quota, and zones for a capacity plan.
 long-summary: |
   Pre-flight is read-only and does not prove live capacity. Capacity is
-  confirmed only by deployment or a capacity reservation.
+  confirmed only by deployment or a capacity reservation. Decision logs
+  redact subscription and workload identifiers unless --include-identifiers
+  is explicitly supplied; secrets are always redacted.
 """
 
 helps["capacity-fallback deploy"] = """

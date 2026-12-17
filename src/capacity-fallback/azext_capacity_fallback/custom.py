@@ -8,6 +8,14 @@ from knack.log import get_logger
 
 from .engine.candidates import CandidateError
 from .engine.plan import PlanError, PlanReadError, load_plan
+from .engine.output import (
+    DecisionOptions,
+    OutputError,
+    build_decision_log,
+    write_decision_log,
+    write_parameter_file,
+)
+from .engine.parameters import ParameterFormatError
 from .engine.preflight import PreflightError, evaluate_preflight
 from .providers.az_cli import AzCliProvider, ProviderError
 
@@ -55,6 +63,29 @@ def _active_subscription_id(cli_ctx):
         raise SystemExit(21) from None
 
 
+def _write_preflight_outputs(capacity_plan, subscription_id, result, include_identifiers):
+    try:
+        decision = build_decision_log(
+            capacity_plan,
+            subscription_id,
+            result,
+            DecisionOptions(include_identifiers=include_identifiers),
+        )
+        outputs = capacity_plan.get("outputs", {})
+        decision_path = outputs.get("decisionLog")
+        parameter_path = outputs.get("paramsFile")
+        if decision_path:
+            write_decision_log(decision_path, decision)
+        if result.chosen is not None and parameter_path:
+            write_parameter_file(capacity_plan, result.chosen, parameter_path)
+    except ParameterFormatError:
+        logger.error("The plan's parameter-file configuration cannot be rendered.")
+        raise SystemExit(2) from None
+    except OutputError:
+        logger.error("Could not write a requested capacity-fallback output file.")
+        raise SystemExit(21) from None
+
+
 def _unavailable(command):
     logger.error(
         "The %s command is registered for help and validation; its capacity provider "
@@ -65,7 +96,7 @@ def _unavailable(command):
 
 
 # Azure CLI injects `cmd` into custom command handlers as part of this signature.
-def preflight(cmd, plan, subscription=None):
+def preflight(cmd, plan, subscription=None, include_identifiers=False):
     """Run a read-only access, quota and zone evaluation."""
     explicit_subscription = _explicit_subscription_id(cmd, subscription)
     capacity_plan = _validate_plan(plan, explicit_subscription)
@@ -85,6 +116,13 @@ def preflight(cmd, plan, subscription=None):
         raise SystemExit(21) from None
 
     logger.warning(_PREFLIGHT_DISCLAIMER)
+    _write_preflight_outputs(
+        capacity_plan,
+        target_subscription,
+        result,
+        include_identifiers,
+    )
+
     if result.chosen is None:
         blockers = result.blocker_summary
         logger.error(

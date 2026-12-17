@@ -13,6 +13,11 @@ def load_arguments(loader):
             "plan", options_list=["--plan"], type=str, required=True,
             help="Path to a YAML or JSON capacity plan.",
         )
+        context.argument(
+            "include_identifiers", options_list=["--include-identifiers"],
+            action="store_true",
+            help="Include subscription and workload identifiers in the private decision log.",
+        )
 
     with loader.argument_context("capacity-fallback deploy") as context:
         context.argument(

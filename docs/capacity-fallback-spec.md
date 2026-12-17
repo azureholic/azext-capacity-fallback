@@ -335,6 +335,10 @@ Never delete resource groups. Never delete anything not created by the failed at
 - **No subscription IDs, tenant IDs, customer or resource names in clear text** by default (hash the subscription ID). `--include-identifiers` opt-in for private use.
 - Also emit a one-line GitHub/ADO job summary and set step outputs (`location`, `vmSize`, `zones`, `outcome`).
 
+The `.bicepparam` writer uses `using none` because the plan does not identify a
+template file; this syntax requires Bicep CLI 0.31.0 or later. See Microsoft's
+[Bicep parameter-file documentation](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/parameter-files).
+
 ### 9.2 `az capacity-fallback explain`
 
 Renders a decision log as Markdown (for PR comments, job summaries, or attaching to a quota/escalation request). Use an explicit `--markdown-file <path>` destination; return structured report metadata through normal Azure CLI output so Markdown does not conflict with `--output`/`--query`. This command is offline and must not require Azure login.

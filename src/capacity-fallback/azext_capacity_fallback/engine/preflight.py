@@ -35,6 +35,14 @@ class CandidateRejection:
 
 
 @dataclass(frozen=True)
+class CandidateEvaluation:
+    """The result for one placement, retained in deterministic candidate order."""
+
+    candidate: PlacementCandidate
+    rejection: CandidateRejection | None
+
+
+@dataclass(frozen=True)
 class QuotaWarning:
     """Projected usage at or above the configured warning threshold."""
 
@@ -57,6 +65,7 @@ class PreflightResult:
 
     viable: tuple[PlacementCandidate, ...]
     rejected: tuple[CandidateRejection, ...]
+    evaluations: tuple[CandidateEvaluation, ...]
     zone_mappings: Mapping[str, Sequence[ZoneMappingRecord]]
     warnings: tuple[QuotaWarning, ...]
     blocker_summary: Mapping[Blocker, int]
@@ -378,9 +387,15 @@ def _evaluate_candidates(
     sku_by_region: Mapping[str, Mapping[str, Mapping[str, object]]],
     quota_by_region: Mapping[str, Mapping[str, tuple[int, int]]],
     zone_mappings: Mapping[str, Sequence[ZoneMappingRecord]],
-) -> tuple[list[PlacementCandidate], list[CandidateRejection], list[QuotaWarning]]:
+) -> tuple[
+    list[PlacementCandidate],
+    list[CandidateRejection],
+    list[CandidateEvaluation],
+    list[QuotaWarning],
+]:
     viable: list[PlacementCandidate] = []
     rejected: list[CandidateRejection] = []
+    evaluations: list[CandidateEvaluation] = []
     warnings: list[QuotaWarning] = []
     context = _EvaluationContext(
         plan,
@@ -398,12 +413,13 @@ def _evaluate_candidates(
             quota_by_region[candidate.region],
             warned,
         )
+        evaluations.append(CandidateEvaluation(candidate, rejection))
         if rejection is not None:
             rejected.append(rejection)
         else:
             viable.append(candidate)
         warnings.extend(candidate_warnings)
-    return viable, rejected, warnings
+    return viable, rejected, evaluations, warnings
 
 
 def _blocker_summary(rejected: Sequence[CandidateRejection]) -> dict[Blocker, int]:
@@ -434,7 +450,7 @@ def evaluate_preflight(
         subscription_id,
         zone_mappings,
     )
-    viable, rejected, warnings = _evaluate_candidates(
+    viable, rejected, evaluations, warnings = _evaluate_candidates(
         plan,
         expand_candidates(plan, unrestricted_zones),
         sku_by_region,
@@ -444,6 +460,7 @@ def evaluate_preflight(
     return PreflightResult(
         viable=tuple(viable),
         rejected=tuple(rejected),
+        evaluations=tuple(evaluations),
         zone_mappings=zone_mappings,
         warnings=tuple(warnings),
         blocker_summary=_blocker_summary(rejected),

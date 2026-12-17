@@ -4,10 +4,10 @@ metadata:
   last_updated: "2026-12-17"
 summary:
   total_tasks: 41
-  completed_tasks: 15
+  completed_tasks: 16
   in_progress_tasks: 0
-  pending_tasks: 26
-  completion_percentage: 36.6
+  pending_tasks: 25
+  completion_percentage: 39.0
 tasks:
   - task_id: T000
     description: "Build and verify the development wheel scaffold"
@@ -300,11 +300,36 @@ tasks:
     upstream_trace:
       plan_item: "2.3"
       requirements: ["REQ-004", "REQ-005", "REQ-009"]
+  - task_id: T013
+    description: "Add private decision logs and deployment parameter writers"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/azext_capacity_fallback/schema/azcap.decision.schema.json"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/output.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/privacy.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/parameters.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/preflight.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/custom.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_params.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_help.py"
+        - file: "docs/capacity-fallback-spec.md"
+    verification:
+      test_results:
+        command: "python -m unittest discover -s tests/unit"
+        passed: 61
+        failed: 0
+        skipped: 1
+        failures: []
+      notes: "Pylint/pycodestyle passed. Manually rendered and schema-validated a redacted and identifier-opt-in decision log plus ARM JSON, .bicepparam and .auto.tfvars.json files. D03 remains provisional."
+    upstream_trace:
+      plan_item: "2.4"
+      requirements: ["REQ-006", "REQ-009", "REQ-010", "REQ-015", "REQ-026"]
 pending_tasks:
 untracked_changes: []
 validation:
   passed: true
   errors: []
   warnings:
-    - "Deployment execution and decision-log rendering remain unavailable until their implementation tasks are complete."
+    - "Deployment execution and deploy-attempt decision logging remain unavailable until their implementation tasks are complete."
   blocking_issues: []
