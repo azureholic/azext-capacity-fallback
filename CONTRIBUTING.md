@@ -99,6 +99,72 @@ See the [extension development design](docs/capacity-fallback-spec.md#41-extensi
 for azdev setup and the direct-wheel distribution contract. Build tools are not
 needed for documentation changes.
 
+### Manually publish a GitHub Release wheel
+
+The [Release wheel workflow](.github/workflows/release.yml) runs only through
+`workflow_dispatch` on `main`; merging code or pushing a tag does not publish
+anything. It builds from the selected run's commit, repeats offline unit,
+schema, wheel, azdev style/linter, and guarded command checks, then installs
+the exact exported wheel into a separate temporary Azure CLI extension
+directory and verifies all three command help pages outside the source tree.
+
+Before the first publication:
+
+1. Review the applicable acceptance, schema, ownership, and release decisions
+   in [TODO.md](TODO.md). A preview does not close the live Reader-only or
+   provisional decision-log gates.
+2. Configure the GitHub environment **`github-release`** with the required
+   reviewers and deployment-branch restriction to `main`. The workflow uses
+   this environment for its publishing job. GitHub may create a missing
+   environment without protection rules; the workflow alone does **not**
+   configure or guarantee an additional approval gate.
+3. Ensure repository/organization rules allow that job's `GITHUB_TOKEN` to
+   create tags and releases. No Azure credentials, PAT, or index changes are
+   required.
+4. Choose the package version in `src/capacity-fallback/setup.cfg` through a
+   reviewed change. The workflow derives `v<version>` and the wheel filename
+   from that version; it does not bump versions or commit changes.
+
+After the workflow is merged into `main`, open **Actions > Release wheel >
+Run workflow**, select `main`, and leave **prerelease** enabled for a preview.
+The current `0.1.0.dev0` package can only be published as a prerelease. A final
+version permits disabling that input, but doing so does not replace human v1
+acceptance or release sign-off.
+
+The build job has read-only repository access. After any configured
+environment approval, a separate publishing job downloads that run's checked
+bundle, verifies `SHA256SUMS`, creates a new tag at the tested commit, and
+uploads the wheel and checksum to a draft release before publishing it.
+Existing tags/releases/assets are not overwritten. A failed publication may
+leave a new tag or draft release; inspect and resolve it manually before
+retrying rather than moving tags or replacing published assets. Releases are
+not automatically marked as the repository's latest release.
+
+The release body and successful workflow summary include the actual
+installation URL:
+
+```text
+az extension add --source "https://github.com/<owner>/<repo>/releases/download/v<version>/capacity_fallback-<version>-py3-none-any.whl" --yes
+az extension add --upgrade --source "https://github.com/<owner>/<repo>/releases/download/v<version>/capacity_fallback-<version>-py3-none-any.whl" --yes
+```
+
+These are URL templates, not a claim that a release already exists. Verify a
+downloaded wheel against the release's `SHA256SUMS` before installing it.
+For a private repository, authenticate and download the asset first, then use
+its local path with `az extension add --source`. GitHub hosting does not add
+the extension to an Azure CLI index or enable installation by name.
+
+For a local build that retains the same CLI-verified wheel without publishing:
+
+```powershell
+$env:AZCAP_OFFLINE_ONLY = "1"
+python tests\run_checks.py --wheel-output dist
+```
+
+This requires the azdev setup above. Add `--skip-azdev` only for local
+development checks; release publication always runs the azdev checks. The
+runner refuses to replace an existing wheel in the output directory.
+
 ### Validation
 
 Run the fail-closed check runner from the repository root. In Bash:

@@ -122,6 +122,14 @@ There is no released wheel or extension-index entry yet. A private or public
 index is an optional, separately authorized distribution route; this project
 does not change the caller's extension index.
 
+Maintainers can use the manual [Release wheel workflow](.github/workflows/release.yml)
+to publish a tested wheel and checksum as GitHub Release assets. It defaults
+to a prerelease and does not run on push or merge. See the
+[release instructions](CONTRIBUTING.md#manually-publish-a-github-release-wheel)
+for environment approval setup, version selection, and the direct installation
+URL. Adding the workflow does not itself publish a release or close acceptance
+gates.
+
 ## Project direction
 
 The implementation follows the [specification](docs/capacity-fallback-spec.md)

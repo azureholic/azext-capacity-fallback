@@ -21,6 +21,55 @@ RUN_CHECKS_SPEC.loader.exec_module(RUN_CHECKS)
 
 
 class CheckRunnerSafetyTests(TestCase):
+    def test_wheel_export_preserves_exact_bytes_after_isolated_cli_checks(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            wheel = root / "capacity_fallback-0.1.0.dev0-py3-none-any.whl"
+            wheel.write_bytes(b"synthetic-wheel")
+            output = root / "dist"
+            environment = {"PYTHONPATH": "network-guard", "PIP_NO_INDEX": "1"}
+            with patch.object(RUN_CHECKS, "run_checked") as run:
+                RUN_CHECKS.export_checked_wheel(wheel, output, environment, root)
+            self.assertEqual((output / wheel.name).read_bytes(), wheel.read_bytes())
+            self.assertEqual(run.call_count, 4)
+            self.assertEqual(
+                run.call_args_list[0].args[0],
+                [
+                    sys.executable, "-m", "azure.cli", "extension", "add",
+                    "--source", str(wheel), "--yes",
+                ],
+            )
+            for call in run.call_args_list:
+                self.assertEqual(call.kwargs["cwd"], root)
+                self.assertEqual(
+                    call.kwargs["env"]["AZURE_EXTENSION_DIR"], str(root / "release-extensions")
+                )
+                self.assertEqual(call.kwargs["env"]["PIP_NO_INDEX"], "1")
+            self.assertNotIn("AZURE_EXTENSION_DIR", environment)
+
+    def test_failed_release_cli_check_does_not_export_a_wheel(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            wheel = root / "release.whl"
+            wheel.write_bytes(b"synthetic-wheel")
+            with patch.object(
+                RUN_CHECKS, "run_checked", side_effect=RUN_CHECKS.CheckFailure("CLI check failed")
+            ), self.assertRaisesRegex(RUN_CHECKS.CheckFailure, "CLI check failed"):
+                RUN_CHECKS.export_checked_wheel(wheel, root / "dist", {}, root)
+            self.assertFalse((root / "dist").exists())
+
+    def test_wheel_export_refuses_to_replace_an_existing_asset(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            wheel = root / "release.whl"
+            wheel.write_bytes(b"existing-wheel")
+            with patch.object(RUN_CHECKS, "run_checked") as run, self.assertRaisesRegex(
+                RUN_CHECKS.CheckFailure, "overwrite"
+            ):
+                RUN_CHECKS.export_checked_wheel(wheel, root, {}, root)
+            run.assert_not_called()
+            self.assertEqual(wheel.read_bytes(), b"existing-wheel")
+
     def test_offline_environment_validation_rejects_live_flags(self):
         with self.assertRaisesRegex(
             RUN_CHECKS.CheckFailure,
