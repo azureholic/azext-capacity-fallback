@@ -4,9 +4,11 @@ This checklist records work that needs a maintainer, sandbox owner, or schema
 owner. Green offline CI and resolved review comments do not establish live
 Azure acceptance, approve an external contract, or authorize publication.
 
-The two outstanding "needs a closer look" concerns are **AC2: Reader-only
-sandbox validation** and **D03: decision-log schema alignment**. They are
-explained below alongside the related human release decisions.
+Outstanding "needs a closer look" concerns include **AC2: Reader-only sandbox
+validation**, **D03: decision-log schema alignment**, and human release-workflow
+follow-ups from [PR #5](https://github.com/azureholic/azext-capacity-fallback/pull/5).
+These are not reopened code findings: the merged PR's inline code comments
+were resolved, but its review summaries still request human judgment.
 
 The [specification](docs/capacity-fallback-spec.md) and
 [implementation plan](docs/implementation-plan/plan.md) remain the sources of
@@ -16,20 +18,23 @@ owner, date, decision, and a link to reviewed evidence. Keep credentials,
 subscription/resource identifiers, and private schemas out of this file and
 public evidence.
 
-## Before merging the current development PR
+## Merged development work: outstanding human follow-ups
 
-- [ ] **H1 - Record the merge scope and disposition of the open gates.**
+PRs #1 and #5 have merged. The items below track acceptance and ownership,
+not whether those merges happened; merging alone does not complete them.
+
+- [ ] **H1 - Record merge scope and ownership of the remaining gates.**
   **Who:** repository maintainer.
-  **Needed:** explicitly decide whether to hold the development PR for AC2
-  completion or accept it as unreleased development work with named follow-up
-  ownership. Acknowledge that D03 remains provisional and blocks public
+  **Needed:** record the scope of the merged development work and assign named
+  follow-up ownership for AC2 and the other outstanding acceptance decisions.
+  Acknowledge that D03 remains provisional and blocks public
   contract freeze until alignment is accepted or explicitly deferred.
   **Why:** "no open issues" in an automated review is not human approval of
   these outstanding gates. Merging code must not imply production readiness,
   v1 acceptance, or a schema compatibility promise.
-  **Done when:** the PR records the maintainer's decision and links any
-  outstanding work to an owner. No deferral or waiver is recorded by adding
-  this checklist.
+  **Done when:** the merged PRs or linked follow-up work record the maintainer's
+  decision and assign an owner to outstanding work. No deferral or waiver is
+  recorded by adding this checklist.
 
 - [ ] **H2 - Review acceptance evidence and reconcile the existing backlog.**
   **Who:** maintainer and test/release reviewer.
@@ -43,14 +48,14 @@ public evidence.
   coverage. Neither file existence nor green CI alone proves every acceptance
   criterion, and AC2 is still unverified.
   **Done when:** reviewed evidence identifies met, partial, and outstanding
-  criteria, and the task statuses agree with it. Confirm the final-head CI is
-  green before merging; do not extend certification claims to Cloud Shell or
+  criteria, and the task statuses agree with the merged revisions' evidence.
+  Do not extend certification claims to Cloud Shell or
   later Azure CLI versions without evidence.
 
 ## Before full v1 acceptance or release
 
 These are real outstanding tasks, not automatically completed by a development
-merge. H1 determines the current PR's disposition; the gates below still apply
+merge. H1 records ownership of the follow-up work; the gates below still apply
 to the acceptance, contract freeze, and publication work they govern.
 
 - [ ] **H3 - Authorize the Reader-only sandbox validation (AC2 / T036).**
@@ -130,6 +135,66 @@ to the acceptance, contract freeze, and publication work they govern.
   authorizes the particular tag, release, wheel hosting, or index submission
   to be performed. Do not claim name-based installation works before an
   approved index entry exists. Approval to merge is not approval to publish.
+
+## Release workflow: human follow-ups from PR #5
+
+Review these as part of H7 before approving publication. They record the
+remaining review-summary concerns, not a request to change the workflow or
+permission to dispatch it. Add the owner's decision and evidence before
+checking an item off.
+
+- [ ] **H9 - Accept the publication concurrency and duplicate-version process.**
+  **Who:** release maintainer.
+  **Needed:** review the [Copilot queue concern](https://github.com/azureholic/azext-capacity-fallback/pull/5#pullrequestreview-6408052702)
+  against the merged workflow and
+  [documented concurrency behavior](CONTRIBUTING.md#manually-publish-a-github-release-wheel).
+  Confirm that different version tags may publish independently, while repeated
+  requests for the same version are duplicates, not a FIFO release queue.
+  Decide how maintainers coordinate dispatches and select the intended tested
+  commit when duplicate requests exist.
+  **Why:** per-version concurrency addresses interference between different
+  releases, but CI cannot decide whether this matches the team's release
+  process or whether every queued request must be preserved.
+  **Done when:** the release owner records acceptance of the current semantics
+  and a dispatch procedure, or records a separately reviewed requirement for
+  different queue behavior. Any live scheduling exercise needs explicit
+  approval; do not publish test releases merely to complete this checklist.
+
+- [ ] **H10 - Clarify and assess the omitted release-summary concern.**
+  **Who:** maintainer/reviewer and release owner.
+  **Needed:** obtain the context behind the
+  [Copilot release-summary remark](https://github.com/azureholic/azext-capacity-fallback/pull/5#pullrequestreview-6408329246).
+  The published review says a concern was omitted, but does not identify the
+  disputed text or explain the issue. Ask for the missing detail rather than
+  inventing a defect. Then assess the generated release body and successful-run
+  summary against the actual commit, version/Preview status, wheel/checksum,
+  installation URL, and validation evidence as appropriate.
+  **Why:** an unspecified concern cannot be declared fixed or accepted based
+  on a green build. Release text is also what users rely on when choosing what
+  to install and understanding the remaining acceptance limitations.
+  **Done when:** record the clarified concern and its disposition, with reviewed
+  text/evidence or a reasoned decision that no change is needed. The suggested
+  checks above are review prompts, not a reconstruction of the omitted finding.
+
+- [ ] **H11 - Approve partial-release recovery and safe retry instructions.**
+  **Who:** release maintainer with repository/tag permissions.
+  **Needed:** assess the [Copilot failed-release/retry concern](https://github.com/azureholic/azext-capacity-fallback/pull/5#pullrequestreview-6408542050).
+  The workflow creates the version tag before creating/uploading the release;
+  a later failure can leave a tag, a draft, or incomplete assets. Retrying
+  unchanged can fail again because existing tags are deliberately rejected.
+  Review failures before tag creation, during upload/publication, and after
+  publication but before the job summary completes; decide when to rerun,
+  complete a verified draft manually, or use a newly reviewed version.
+  **Why:** immutable versioning prevents accidental replacement, but it does
+  not provide automatic rollback or guarantee that a retry starts from an
+  empty state. A failed job is not evidence that no tag or release exists.
+  **Done when:** approve a runbook that checks the tag's commit, actual
+  draft/published state, asset names/digests, original artifact ID and retention,
+  and the intended recovery owner before acting. Any proposal to remove a
+  never-published tag or draft requires explicit case-specific approval; never
+  move published tags or replace published assets. Record a reviewed
+  walkthrough or separately authorized recovery exercise. No deletion,
+  publication, or retry is authorized by this TODO.
 
 ## Future scope, not a v1 merge or release blocker
 
