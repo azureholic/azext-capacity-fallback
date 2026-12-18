@@ -332,19 +332,22 @@ def export_checked_wheel(wheel_path, output_directory, env, temporary_root):
             env=release_env,
         )
     created = False
+    complete = False
     try:
         destination.parent.mkdir(parents=True, exist_ok=True)
         with wheel_path.open("rb") as source:
             with destination.open("xb") as target:
                 created = True
                 shutil.copyfileobj(source, target)
+        complete = True
     except OSError as error:
-        if created:
+        raise CheckFailure("Could not export the validated wheel.") from error
+    finally:
+        if created and not complete:
             try:
                 destination.unlink()
             except OSError as cleanup_error:
                 raise CheckFailure("Could not remove the incomplete wheel output.") from cleanup_error
-        raise CheckFailure("Could not export the validated wheel.") from error
     print(f"Exported validated wheel: {destination}")
 
 

@@ -3,6 +3,7 @@
 import configparser
 from contextlib import chdir
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -11,6 +12,7 @@ import sys
 from tempfile import TemporaryDirectory
 from unittest import TestCase, skipUnless
 from unittest.mock import patch
+from zipfile import ZipFile
 
 import yaml
 from packaging.requirements import Requirement
@@ -45,7 +47,7 @@ class ReleaseWorkflowTests(TestCase):
             direct = Requirement(line)
             self.assertEqual(locked[canonicalize_name(direct.name)].specifier, direct.specifier)
 
-    def prepare(self, root, version, wheel_names=None):
+    def prepare(self, root, version, wheel_names=None, *, preview=True):
         source = root / "src" / "capacity-fallback"
         source.mkdir(parents=True)
         config = configparser.ConfigParser()
@@ -55,7 +57,11 @@ class ReleaseWorkflowTests(TestCase):
         dist = root / "dist"
         dist.mkdir()
         for name in wheel_names or [f"capacity_fallback-{version}-py3-none-any.whl"]:
-            (dist / name).write_bytes(b"synthetic-checked-wheel")
+            with ZipFile(dist / name, "w") as archive:
+                archive.writestr(
+                    "azext_capacity_fallback/azext_metadata.json",
+                    json.dumps({"azext.isPreview": preview}),
+                )
         return dist
 
     def run_metadata(self, root, *, prerelease):
@@ -143,9 +149,18 @@ class ReleaseWorkflowTests(TestCase):
     def test_stable_version_can_be_explicitly_published_as_stable(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            self.prepare(root, "1.0.0")
+            self.prepare(root, "1.0.0", preview=False)
             self.run_metadata(root, prerelease=False)
             self.assertIn("tag=v1.0.0\n", (root / "outputs").read_text(encoding="utf-8"))
+
+    def test_stable_publication_rejects_a_preview_wheel_despite_a_final_version(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            dist = self.prepare(root, "1.0.0", preview=True)
+            with self.assertRaisesRegex(SystemExit, "disable Preview metadata"):
+                self.run_metadata(root, prerelease=False)
+            self.assertFalse((dist / "SHA256SUMS").exists())
+            self.assertFalse((root / "outputs").exists())
 
     def test_mismatched_or_extra_wheels_fail_before_preparing_publication(self):
         for names in (

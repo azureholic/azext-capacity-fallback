@@ -71,21 +71,22 @@ class CheckRunnerSafetyTests(TestCase):
             self.assertEqual(wheel.read_bytes(), b"existing-wheel")
 
     def test_interrupted_wheel_export_removes_only_its_incomplete_output(self):
-        def partial_copy(source, target):
-            target.write(source.read(3))
-            raise OSError("Synthetic disk-full failure")
+        for error, expected in ((OSError, RUN_CHECKS.CheckFailure), (KeyboardInterrupt, KeyboardInterrupt)):
+            def partial_copy(source, target):
+                target.write(source.read(3))
+                raise error("Synthetic interrupted copy")
 
-        with TemporaryDirectory() as directory:
-            root = Path(directory)
-            wheel = root / "release.whl"
-            wheel.write_bytes(b"synthetic-wheel")
-            output = root / "dist"
-            with patch.object(RUN_CHECKS, "run_checked"), patch.object(
-                RUN_CHECKS.shutil, "copyfileobj", side_effect=partial_copy
-            ), self.assertRaisesRegex(RUN_CHECKS.CheckFailure, "Could not export"):
-                RUN_CHECKS.export_checked_wheel(wheel, output, {}, root)
-            self.assertFalse((output / wheel.name).exists())
-            self.assertEqual(wheel.read_bytes(), b"synthetic-wheel")
+            with self.subTest(error=error), TemporaryDirectory() as directory:
+                root = Path(directory)
+                wheel = root / "release.whl"
+                wheel.write_bytes(b"synthetic-wheel")
+                output = root / "dist"
+                with patch.object(RUN_CHECKS, "run_checked"), patch.object(
+                    RUN_CHECKS.shutil, "copyfileobj", side_effect=partial_copy
+                ), self.assertRaises(expected):
+                    RUN_CHECKS.export_checked_wheel(wheel, output, {}, root)
+                self.assertFalse((output / wheel.name).exists())
+                self.assertEqual(wheel.read_bytes(), b"synthetic-wheel")
 
     def test_offline_environment_validation_rejects_live_flags(self):
         with self.assertRaisesRegex(

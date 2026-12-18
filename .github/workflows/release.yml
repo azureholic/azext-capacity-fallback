@@ -60,9 +60,11 @@ jobs:
         run: |
           import configparser
           import hashlib
+          import json
           import os
           from pathlib import Path
           from packaging.version import Version
+          from zipfile import ZipFile
 
           config = configparser.ConfigParser()
           config.read(Path("src") / "capacity-fallback" / "setup.cfg")
@@ -77,6 +79,10 @@ jobs:
           wheel = dist / f"capacity_fallback-{version}-py3-none-any.whl"
           if list(dist.glob("*.whl")) != [wheel]:
               raise SystemExit("Expected exactly the wheel matching the configured package version.")
+          with ZipFile(wheel) as archive:
+              metadata = json.loads(archive.read("azext_capacity_fallback/azext_metadata.json"))
+          if os.environ["PRERELEASE"] != "true" and metadata.get("azext.isPreview") is not False:
+              raise SystemExit("Stable publication requires the wheel to explicitly disable Preview metadata.")
           digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
           (dist / "SHA256SUMS").write_text(f"{digest} *{wheel.name}\n", encoding="utf-8", newline="\n")
           repository = os.environ["GITHUB_REPOSITORY"]
@@ -99,13 +105,13 @@ jobs:
         id: bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-wheel
+          name: release-wheel-${{ github.run_attempt }}
           path: |
             dist/*.whl
             dist/SHA256SUMS
             dist/RELEASE_NOTES.md
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
 
   checks:
     name: Supported-platform and azdev checks

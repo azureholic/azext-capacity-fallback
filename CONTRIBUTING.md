@@ -132,8 +132,10 @@ Before the first publication:
 After the workflow is merged into `main`, open **Actions > Release wheel >
 Run workflow**, select `main`, and leave **prerelease** enabled for a preview.
 The current `0.1.0.dev0` package can only be published as a prerelease. A final
-version permits disabling that input, but doing so does not replace human v1
-acceptance or release sign-off.
+version and an explicitly false `azext.isPreview` value in the exported
+wheel's `azext_metadata.json` are both required before disabling that input.
+Change version and preview metadata together through review; neither replaces
+human v1 acceptance or release sign-off.
 
 The build job has read-only repository access. After any configured
 environment approval, a separate publishing job downloads that run's checked
@@ -145,6 +147,13 @@ Existing tags/releases/assets are not overwritten. A failed publication may
 leave a new tag or draft release; inspect and resolve it manually before
 retrying rather than moving tags or replacing published assets. Releases are
 not automatically marked as the repository's latest release.
+
+Release validation runs have separate CI concurrency groups. Bundles use
+attempt-specific names so **Re-run all jobs** can create a fresh immutable
+artifact; a publish-only retry retains the original build artifact ID.
+Bundles request 90-day retention to cover the environment approval/run window.
+Ensure repository/organization artifact-retention policy permits this before
+dispatching; artifacts are not permanent release hosting.
 
 The release body and successful workflow summary include the actual
 installation URL:
@@ -170,7 +179,7 @@ python tests\run_checks.py --wheel-output dist
 This requires the azdev setup above. Add `--skip-azdev` for local development
 checks; the release build uses this option because its separate CI dependency
 runs the full azdev checks. The runner refuses to replace an existing wheel
-and removes incomplete output if its own export fails.
+and removes incomplete output if its own export fails or is interrupted.
 
 The release dependency lock is
 [requirements-release.txt](tests/requirements-release.txt). Linux Python 3.12
