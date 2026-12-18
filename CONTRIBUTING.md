@@ -143,6 +143,8 @@ bundle by its immutable artifact ID, verifies the exact wheel and `SHA256SUMS`
 against the build job's digest, creates a new tag at the tested commit, and
 uses `gh release create` with the wheel and checksum so the CLI uploads to and
 publishes that exact draft, without a separate tag-based draft lookup.
+An empty or invalid artifact ID fails before downloading anything; the workflow
+never falls back to downloading every artifact in the run.
 Existing tags/releases/assets are not overwritten. A failed publication may
 leave a new tag or draft release; inspect and resolve it manually before
 retrying rather than moving tags or replacing published assets. Releases are

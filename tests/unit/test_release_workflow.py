@@ -28,9 +28,19 @@ METADATA_SCRIPT = next(
     if step.get("id") == "release"
 )
 PUBLISH_SCRIPT = RELEASE["jobs"]["publish"]["steps"][-1]["run"]
+ARTIFACT_GUARD = RELEASE["jobs"]["publish"]["steps"][0]["run"]
 
 
 class ReleaseWorkflowTests(TestCase):
+    def test_artifact_selection_rejects_empty_zero_or_multiple_ids_before_download(self):
+        for value in ("", "0", "12,13", "42"):
+            with self.subTest(value=value), patch.dict(os.environ, {"RELEASE_ARTIFACT": value}):
+                if value == "42":
+                    exec(compile(ARTIFACT_GUARD, str(WORKFLOW), "exec"), {"__name__": "__main__"})
+                else:
+                    with self.assertRaisesRegex(SystemExit, "one positive build artifact ID"):
+                        exec(compile(ARTIFACT_GUARD, str(WORKFLOW), "exec"), {"__name__": "__main__"})
+
     def test_release_lock_preserves_direct_pins_and_requires_sha256_for_every_package(self):
         locked = {}
         text = (ROOT / "tests" / "requirements-release.txt").read_text(encoding="utf-8")
