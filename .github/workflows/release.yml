@@ -127,7 +127,7 @@ jobs:
     timeout-minutes: 10
     environment: github-release
     concurrency:
-      group: release-wheel
+      group: release-wheel-${{ needs.build.outputs.tag }}
       cancel-in-progress: false
     permissions:
       contents: write

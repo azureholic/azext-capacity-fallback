@@ -153,6 +153,10 @@ not automatically marked as the repository's latest release.
 Release validation runs have separate CI concurrency groups. Bundles use
 attempt-specific names so **Re-run all jobs** can create a fresh immutable
 artifact; a publish-only retry retains the original build artifact ID.
+Publication concurrency is per version tag, so different versions do not
+replace one another's pending publish jobs. Repeated requests for the same
+version are duplicates, not a FIFO queue: only one release of a version can
+succeed, and existing tags are never moved.
 Bundles request 90-day retention to cover the environment approval/run window.
 Ensure repository/organization artifact-retention policy permits this before
 dispatching; artifacts are not permanent release hosting.
