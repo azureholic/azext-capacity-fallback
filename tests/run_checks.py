@@ -5,6 +5,7 @@ import ast
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -233,6 +234,12 @@ def validate_schema():
 
 
 def build_and_check_wheel(env, temporary_root):
+    source_root = Path(temporary_root) / "extension-source"
+    shutil.copytree(
+        EXTENSION_ROOT,
+        source_root,
+        ignore=shutil.ignore_patterns("build", "*.egg-info", "__pycache__"),
+    )
     wheel_dir = Path(temporary_root) / "wheelhouse"
     install_dir = Path(temporary_root) / "wheel-install"
     wheel_dir.mkdir()
@@ -247,7 +254,7 @@ def build_and_check_wheel(env, temporary_root):
             "--no-deps",
             "--wheel-dir",
             str(wheel_dir),
-            str(EXTENSION_ROOT),
+            str(source_root),
         ],
         cwd=ROOT,
         env=env,
@@ -305,9 +312,60 @@ def build_and_check_wheel(env, temporary_root):
         cwd=temporary_root,
         env=resource_env,
     )
+    return wheels[0]
+
+
+def export_checked_wheel(wheel_path, output_directory, env, temporary_root):
+    """CLI-install the exact release wheel before preserving it outside the test sandbox."""
+    destination = Path(output_directory) / wheel_path.name
+    if destination.exists():
+        raise CheckFailure("Refusing to overwrite an existing wheel output.")
+    release_env = dict(env)
+    release_env["AZURE_CONFIG_DIR"] = str(Path(temporary_root) / "release-config")
+    release_env["AZURE_EXTENSION_DIR"] = str(Path(temporary_root) / "release-extensions")
+    run_checked(
+        [
+            sys.executable, "-m", "azure.cli", "extension", "add",
+            "--source", str(wheel_path), "--yes",
+        ],
+        cwd=temporary_root,
+        env=release_env,
+    )
+    for command in ("preflight", "deploy", "explain"):
+        run_checked(
+            [sys.executable, "-m", "azure.cli", "capacity-fallback", command, "--help"],
+            cwd=temporary_root,
+            env=release_env,
+        )
+    created = False
+    complete = False
+    try:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with wheel_path.open("rb") as source:
+            with destination.open("xb") as target:
+                created = True
+                shutil.copyfileobj(source, target)
+        complete = True
+    except OSError as error:
+        raise CheckFailure("Could not export the validated wheel.") from error
+    finally:
+        if created and not complete:
+            try:
+                destination.unlink()
+            except OSError as cleanup_error:
+                raise CheckFailure("Could not remove the incomplete wheel output.") from cleanup_error
+    print(f"Exported validated wheel: {destination}")
 
 
 def run_azdev_checks(env):
+    test_files = sorted(LATEST_TESTS_ROOT.glob("test_*.py"))
+    if test_files:
+        require_scenario_recordings(LATEST_TESTS_ROOT)
+    run_checked(
+        ["azdev", "extension", "add", "capacity-fallback"],
+        cwd=ROOT,
+        env=env,
+    )
     run_checked(["azdev", "style", "capacity-fallback"], cwd=ROOT, env=env)
     # This rule type fetches shared example configuration from Azure Storage.
     run_checked(
@@ -325,16 +383,9 @@ def run_azdev_checks(env):
         env=env,
     )
 
-    test_files = sorted(LATEST_TESTS_ROOT.glob("test_*.py"))
     if not test_files:
         print("Skipping azdev test: no latest command-test modules exist yet.")
         return
-    require_scenario_recordings(LATEST_TESTS_ROOT)
-    run_checked(
-        ["azdev", "extension", "add", "capacity-fallback"],
-        cwd=ROOT,
-        env=env,
-    )
     run_checked(
         ["azdev", "test", "capacity-fallback"],
         cwd=ROOT,
@@ -348,6 +399,11 @@ def main(argv=None):
         "--skip-azdev",
         action="store_true",
         help="Skip azdev style, linter, and guarded command tests.",
+    )
+    parser.add_argument(
+        "--wheel-output",
+        type=Path,
+        help="CLI-verify and retain the checked wheel in this directory after all checks pass.",
     )
     args = parser.parse_args(argv)
     if os.environ.get("AZCAP_OFFLINE_ONLY") != "1":
@@ -369,11 +425,13 @@ def main(argv=None):
             install_network_guard()
             run_unit_tests()
             validate_schema()
-            build_and_check_wheel(env, temporary_root)
+            wheel_path = build_and_check_wheel(env, temporary_root)
             if args.skip_azdev:
                 print("Skipping azdev checks as requested.")
             else:
                 run_azdev_checks(env)
+            if args.wheel_output is not None:
+                export_checked_wheel(wheel_path, args.wheel_output, env, temporary_root)
         except CheckFailure as error:
             print(f"ERROR: {error}", file=sys.stderr)
             return 1

@@ -4,11 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions: {}
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && format('{0}-{1}', github.run_id, github.run_attempt) || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -33,7 +34,12 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install pinned offline test dependencies
+        if: matrix.os != 'ubuntu-latest' || matrix.python-version != '3.12'
         run: python -m pip install -r tests/requirements-ci.txt
+      - name: Install hash-locked release dependencies
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r tests/requirements-release.txt
       - name: Run unit, adapter, schema, and isolated wheel checks
         env:
           AZCAP_OFFLINE_ONLY: "1"

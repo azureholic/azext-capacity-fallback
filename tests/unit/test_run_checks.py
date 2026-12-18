@@ -21,6 +21,119 @@ RUN_CHECKS_SPEC.loader.exec_module(RUN_CHECKS)
 
 
 class CheckRunnerSafetyTests(TestCase):
+    def test_azdev_registers_source_metadata_before_style_and_linter(self):
+        with patch.object(RUN_CHECKS, "run_checked") as run:
+            RUN_CHECKS.run_azdev_checks({})
+        commands = [call.args[0] for call in run.call_args_list]
+        registration = commands.index(["azdev", "extension", "add", "capacity-fallback"])
+        self.assertLess(registration, commands.index(["azdev", "style", "capacity-fallback"]))
+        self.assertLess(registration, next(i for i, command in enumerate(commands) if command[1] == "linter"))
+
+    def test_missing_recording_blocks_azdev_before_extension_registration(self):
+        with patch.object(
+            RUN_CHECKS, "require_scenario_recordings", side_effect=RUN_CHECKS.CheckFailure("missing recordings")
+        ), patch.object(RUN_CHECKS, "run_checked") as run, self.assertRaisesRegex(
+            RUN_CHECKS.CheckFailure, "missing recordings"
+        ):
+            RUN_CHECKS.run_azdev_checks({})
+        run.assert_not_called()
+
+    def test_wheel_build_excludes_stale_generated_files_from_reused_checkout(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            original = root / "original"
+            package = original / "azext_capacity_fallback"
+            package.mkdir(parents=True)
+            (package / "current.py").write_text("current = True\n", encoding="utf-8")
+            for name in ("build", "capacity_fallback.egg-info", "__pycache__"):
+                generated = original / name
+                generated.mkdir()
+                (generated / "stale.py").write_text("stale = True\n", encoding="utf-8")
+            checks = root / "checks"
+            checks.mkdir()
+
+            def run(command, **_):
+                if command[2:4] == ["pip", "wheel"]:
+                    snapshot = Path(command[-1])
+                    self.assertNotEqual(snapshot, original)
+                    self.assertTrue((snapshot / "azext_capacity_fallback" / "current.py").is_file())
+                    for name in ("build", "capacity_fallback.egg-info", "__pycache__"):
+                        self.assertFalse((snapshot / name).exists())
+                    (checks / "wheelhouse" / "release.whl").write_bytes(b"synthetic-wheel")
+
+            with patch.object(RUN_CHECKS, "EXTENSION_ROOT", original), patch.object(
+                RUN_CHECKS, "run_checked", side_effect=run
+            ):
+                wheel = RUN_CHECKS.build_and_check_wheel({"PYTHONPATH": "network-guard"}, checks)
+            self.assertEqual(wheel.read_bytes(), b"synthetic-wheel")
+
+    def test_wheel_export_preserves_exact_bytes_after_isolated_cli_checks(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            wheel = root / "capacity_fallback-0.1.0.dev0-py3-none-any.whl"
+            wheel.write_bytes(b"synthetic-wheel")
+            output = root / "dist"
+            environment = {"PYTHONPATH": "network-guard", "PIP_NO_INDEX": "1"}
+            with patch.object(RUN_CHECKS, "run_checked") as run:
+                RUN_CHECKS.export_checked_wheel(wheel, output, environment, root)
+            self.assertEqual((output / wheel.name).read_bytes(), wheel.read_bytes())
+            self.assertEqual(run.call_count, 4)
+            self.assertEqual(
+                run.call_args_list[0].args[0],
+                [
+                    sys.executable, "-m", "azure.cli", "extension", "add",
+                    "--source", str(wheel), "--yes",
+                ],
+            )
+            for call in run.call_args_list:
+                self.assertEqual(call.kwargs["cwd"], root)
+                self.assertEqual(
+                    call.kwargs["env"]["AZURE_EXTENSION_DIR"], str(root / "release-extensions")
+                )
+                self.assertEqual(call.kwargs["env"]["PIP_NO_INDEX"], "1")
+            self.assertNotIn("AZURE_EXTENSION_DIR", environment)
+
+    def test_failed_release_cli_check_does_not_export_a_wheel(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            wheel = root / "release.whl"
+            wheel.write_bytes(b"synthetic-wheel")
+            with patch.object(
+                RUN_CHECKS, "run_checked", side_effect=RUN_CHECKS.CheckFailure("CLI check failed")
+            ), self.assertRaisesRegex(RUN_CHECKS.CheckFailure, "CLI check failed"):
+                RUN_CHECKS.export_checked_wheel(wheel, root / "dist", {}, root)
+            self.assertFalse((root / "dist").exists())
+
+    def test_wheel_export_refuses_to_replace_an_existing_asset(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            wheel = root / "release.whl"
+            wheel.write_bytes(b"existing-wheel")
+            with patch.object(RUN_CHECKS, "run_checked") as run, self.assertRaisesRegex(
+                RUN_CHECKS.CheckFailure, "overwrite"
+            ):
+                RUN_CHECKS.export_checked_wheel(wheel, root, {}, root)
+            run.assert_not_called()
+            self.assertEqual(wheel.read_bytes(), b"existing-wheel")
+
+    def test_interrupted_wheel_export_removes_only_its_incomplete_output(self):
+        for error, expected in ((OSError, RUN_CHECKS.CheckFailure), (KeyboardInterrupt, KeyboardInterrupt)):
+            def partial_copy(source, target):
+                target.write(source.read(3))
+                raise error("Synthetic interrupted copy")
+
+            with self.subTest(error=error), TemporaryDirectory() as directory:
+                root = Path(directory)
+                wheel = root / "release.whl"
+                wheel.write_bytes(b"synthetic-wheel")
+                output = root / "dist"
+                with patch.object(RUN_CHECKS, "run_checked"), patch.object(
+                    RUN_CHECKS.shutil, "copyfileobj", side_effect=partial_copy
+                ), self.assertRaises(expected):
+                    RUN_CHECKS.export_checked_wheel(wheel, output, {}, root)
+                self.assertFalse((output / wheel.name).exists())
+                self.assertEqual(wheel.read_bytes(), b"synthetic-wheel")
+
     def test_offline_environment_validation_rejects_live_flags(self):
         with self.assertRaisesRegex(
             RUN_CHECKS.CheckFailure,

@@ -1,0 +1,183 @@
+name: Release wheel
+
+on:
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: Publish as a preview (required for development/prerelease versions)
+        type: boolean
+        default: true
+        required: true
+
+permissions: {}
+
+jobs:
+  build:
+    name: Validate and build the release wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      VIRTUAL_ENV: ${{ github.workspace }}/.venv
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      wheel: ${{ steps.release.outputs.wheel }}
+      sha256: ${{ steps.release.outputs.sha256 }}
+      artifact: ${{ steps.bundle.outputs.artifact-id }}
+    steps:
+      - name: Require the main branch
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Release wheel must be dispatched from main."
+            exit 1
+          fi
+      - name: Check out the selected commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Create isolated build environment
+        run: |
+          python -m venv "$VIRTUAL_ENV"
+          echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
+      - name: Install hash-locked build and validation dependencies
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r tests/requirements-release.txt
+      - name: Run offline checks and export the exact CLI-verified wheel
+        env:
+          AZCAP_OFFLINE_ONLY: "1"
+        run: python tests/run_checks.py --skip-azdev --wheel-output dist
+      - name: Prepare release metadata, checksum, and installation notes
+        id: release
+        shell: python
+        env:
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          import configparser
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          from packaging.version import Version
+          from zipfile import ZipFile
+
+          config = configparser.ConfigParser()
+          config.read(Path("src") / "capacity-fallback" / "setup.cfg")
+          version = config["metadata"]["version"]
+          parsed = Version(version)
+          if str(parsed) != version:
+              raise SystemExit("Package version must use canonical PEP 440 spelling.")
+          if (parsed.is_prerelease or parsed.is_devrelease) and os.environ["PRERELEASE"] != "true":
+              raise SystemExit("Development/prerelease versions must be published as a preview.")
+          tag = f"v{version}"
+          dist = Path("dist")
+          wheel = dist / f"capacity_fallback-{version}-py3-none-any.whl"
+          if list(dist.glob("*.whl")) != [wheel]:
+              raise SystemExit("Expected exactly the wheel matching the configured package version.")
+          with ZipFile(wheel) as archive:
+              metadata = json.loads(archive.read("azext_capacity_fallback/azext_metadata.json"))
+          if os.environ["PRERELEASE"] != "true" and metadata.get("azext.isPreview") is not False:
+              raise SystemExit("Stable publication requires the wheel to explicitly disable Preview metadata.")
+          digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+          (dist / "SHA256SUMS").write_text(f"{digest} *{wheel.name}\n", encoding="utf-8", newline="\n")
+          repository = os.environ["GITHUB_REPOSITORY"]
+          server = os.environ["GITHUB_SERVER_URL"]
+          source = os.environ["GITHUB_SHA"]
+          url = f"{server}/{repository}/releases/download/{tag}/{wheel.name}"
+          notes = (
+              f"Built from commit `{source}` and verified with offline unit, azdev, and wheel checks.\n\n"
+              f"Install:\n```text\naz extension add --source \"{url}\" --yes\n```\n\n"
+              f"Upgrade:\n```text\naz extension add --upgrade --source \"{url}\" --yes\n```\n\n"
+              "Verify the wheel against the attached `SHA256SUMS` before installation.\n\n"
+              "Pre-flight confirms access and quota, not live capacity. "
+              "See the repository TODO.md for live acceptance and provisional schema gates. "
+              "This release does not publish an Azure CLI extension-index entry.\n"
+          )
+          (dist / "RELEASE_NOTES.md").write_text(notes, encoding="utf-8")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"tag={tag}\nwheel={wheel.name}\nsha256={digest}\n")
+      - name: Retain the checked release bundle
+        id: bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-wheel-${{ github.run_attempt }}
+          path: |
+            dist/*.whl
+            dist/SHA256SUMS
+            dist/RELEASE_NOTES.md
+          if-no-files-found: error
+          retention-days: 90
+
+  checks:
+    name: Supported-platform and azdev checks
+    needs: build
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish the checked wheel as a GitHub Release asset
+    needs: [build, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: github-release
+    concurrency:
+      group: release-wheel-${{ needs.build.outputs.tag }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Require exactly one validated build artifact
+        shell: python
+        env:
+          RELEASE_ARTIFACT: ${{ needs.build.outputs.artifact }}
+        run: |
+          import os
+          import re
+
+          if re.fullmatch(r"[1-9][0-9]*", os.environ.get("RELEASE_ARTIFACT", "")) is None:
+              raise SystemExit("Expected one positive build artifact ID before downloading.")
+      - name: Download this run's validated bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: dist
+      - name: Create a new tag and release without replacing existing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+          RELEASE_WHEEL: ${{ needs.build.outputs.wheel }}
+          EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          cd dist
+          test -f "$RELEASE_WHEEL"
+          expected_checksum="$(sha256sum --binary -- "$RELEASE_WHEEL")"
+          if [ "$expected_checksum" != "$EXPECTED_SHA256 *$RELEASE_WHEEL" ] || \
+             [ "$(cat SHA256SUMS)" != "$expected_checksum" ]; then
+            echo "::error::SHA256SUMS must identify exactly the wheel being published."
+            exit 1
+          fi
+          gh api --method POST "repos/$GH_REPO/git/refs" \
+            -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$GITHUB_SHA" > /dev/null
+          options=(--verify-tag --latest=false --title "$RELEASE_TAG" --notes-file RELEASE_NOTES.md)
+          if [ "$PRERELEASE" = "true" ]; then
+            options+=(--prerelease)
+          fi
+          gh release create "$RELEASE_TAG" "$RELEASE_WHEEL" SHA256SUMS "${options[@]}"
+          {
+            echo "## Published release wheel"
+            echo
+            echo "Release: $GITHUB_SERVER_URL/$GH_REPO/releases/tag/$RELEASE_TAG"
+            echo
+            echo '```text'
+            echo "az extension add --source \"$GITHUB_SERVER_URL/$GH_REPO/releases/download/$RELEASE_TAG/$RELEASE_WHEEL\" --yes"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

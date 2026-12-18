@@ -101,10 +101,11 @@ to the acceptance, contract freeze, and publication work they govern.
 
 - [ ] **H6 - Approve repository ownership and distribution choices (D02).**
   **Who:** repository owner and prospective release maintainer.
-  **Needed:** confirm the intended long-term repository home, publication
-  responsibility, wheel host, and distribution route. Direct wheel
-  distribution, a private index, and a public catalog entry are separate
-  choices; approve only the route actually wanted.
+  **Needed:** confirm the intended long-term repository home and publication
+  responsibility. Manual GitHub Release wheel assets were selected as the
+  direct distribution route on 18 Dec 2026; the workflow implements that
+  choice without publishing a release. Private-index or public-catalog
+  distribution would be a separate future decision.
   **Why:** hosting, publishing, support ownership, and an organization transfer
   are governance decisions, not consequences of building a wheel.
   **Done when:** document the approved home, responsible publisher, and chosen
@@ -118,6 +119,10 @@ to the acceptance, contract freeze, and publication work they govern.
   matrix, notices, limitations, version/changelog, and direct-wheel
   install/upgrade evidence in isolated CLI directories outside the source
   tree. Ensure release documentation exists before announcing v1.0.0.
+  Configure required reviewers and a `main` branch restriction for the manual
+  workflow's `github-release` environment; a missing environment can otherwise
+  be created without protection rules. See the
+  [release instructions](CONTRIBUTING.md#manually-publish-a-github-release-wheel).
   **Why:** the current development wheel and offline CI are not a completed
   release checklist. Users need an accurate support/compatibility statement
   and a verified installation/update path.

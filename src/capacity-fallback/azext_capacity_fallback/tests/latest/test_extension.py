@@ -114,7 +114,11 @@ class ExtensionContractHelpers:
             self.assertIn(decision_schema_path, wheel.namelist())
             metadata = json.loads(wheel.read(metadata_path))
         self.assertEqual(metadata["azext.minCliCoreVersion"], "2.94.1")
-        self.assertTrue(metadata["azext.isPreview"])
+        expected = json.loads(
+            (Path(__file__).resolve().parents[2] / "azext_metadata.json").read_text(encoding="utf-8")
+        )
+        self.assertIsInstance(metadata["azext.isPreview"], bool)
+        self.assertEqual(metadata, expected)
 
     def _assert_commands_and_existing_command(
         self, working_directory, environment, wheel_path

@@ -78,6 +78,7 @@ checkout:
 ```text
 python -m pip install -r tests/requirements-azdev.txt
 azdev setup --cli <azure-cli-source-path> --repo .
+azdev extension add capacity-fallback
 azdev style capacity-fallback
 azdev linter capacity-fallback --rule-types params commands command_groups help_entries
 azdev extension build capacity-fallback --dist-dir dist
@@ -98,6 +99,109 @@ and later Azure CLI core versions are not separately tested.
 See the [extension development design](docs/capacity-fallback-spec.md#41-extension-development)
 for azdev setup and the direct-wheel distribution contract. Build tools are not
 needed for documentation changes.
+
+### Manually publish a GitHub Release wheel
+
+The [Release wheel workflow](.github/workflows/release.yml) runs only through
+`workflow_dispatch` on `main`; merging code or pushing a tag does not publish
+anything. It builds from the selected run's commit in a hash-locked Linux
+Python 3.12 environment, runs offline unit/schema/wheel checks, and installs
+the exact exported wheel into a separate temporary Azure CLI extension
+directory to verify all three command help pages outside the source tree.
+The wheel is built from a fresh temporary source copy that excludes generated
+build, egg-info, and bytecode caches, including when a local checkout is reused.
+A separate invocation of the reusable CI workflow must also pass the full
+supported-platform matrix and azdev style/linter/guarded command checks before
+publication. The release build does not run azdev setup or resolve additional
+dependencies after the locked install.
+
+Before the first publication:
+
+1. Review the applicable acceptance, schema, ownership, and release decisions
+   in [TODO.md](TODO.md). A preview does not close the live Reader-only or
+   provisional decision-log gates.
+2. Configure the GitHub environment **`github-release`** with the required
+   reviewers and deployment-branch restriction to `main`. The workflow uses
+   this environment for its publishing job. GitHub may create a missing
+   environment without protection rules; the workflow alone does **not**
+   configure or guarantee an additional approval gate.
+3. Ensure repository/organization rules allow that job's `GITHUB_TOKEN` to
+   create tags and releases. No Azure credentials, PAT, or index changes are
+   required.
+4. Choose the package version in `src/capacity-fallback/setup.cfg` through a
+   reviewed change. The workflow derives `v<version>` and the wheel filename
+   from that version; it does not bump versions or commit changes.
+
+After the workflow is merged into `main`, open **Actions > Release wheel >
+Run workflow**, select `main`, and leave **prerelease** enabled for a preview.
+The current `0.1.0.dev0` package can only be published as a prerelease. A final
+version and an explicitly false `azext.isPreview` value in the exported
+wheel's `azext_metadata.json` are both required before disabling that input.
+Change version and preview metadata together through review; neither replaces
+human v1 acceptance or release sign-off.
+
+The build job has read-only repository access. After any configured
+environment approval, a separate publishing job downloads that run's checked
+bundle by its immutable artifact ID, verifies the exact wheel and `SHA256SUMS`
+against the build job's digest, creates a new tag at the tested commit, and
+uses `gh release create` with the wheel and checksum so the CLI uploads to and
+publishes that exact draft, without a separate tag-based draft lookup.
+An empty or invalid artifact ID fails before downloading anything; the workflow
+never falls back to downloading every artifact in the run.
+Existing tags/releases/assets are not overwritten. A failed publication may
+leave a new tag or draft release; inspect and resolve it manually before
+retrying rather than moving tags or replacing published assets. Releases are
+not automatically marked as the repository's latest release.
+
+Release validation runs have separate CI concurrency groups. Bundles use
+attempt-specific names so **Re-run all jobs** can create a fresh immutable
+artifact; a publish-only retry retains the original build artifact ID.
+Publication concurrency is per version tag, so different versions do not
+replace one another's pending publish jobs. Repeated requests for the same
+version are duplicates, not a FIFO queue: only one release of a version can
+succeed, and existing tags are never moved.
+Bundles request 90-day retention to cover the environment approval/run window.
+Ensure repository/organization artifact-retention policy permits this before
+dispatching; artifacts are not permanent release hosting.
+
+The release body and successful workflow summary include the actual
+installation URL:
+
+```text
+az extension add --source "https://github.com/<owner>/<repo>/releases/download/v<version>/capacity_fallback-<version>-py3-none-any.whl" --yes
+az extension add --upgrade --source "https://github.com/<owner>/<repo>/releases/download/v<version>/capacity_fallback-<version>-py3-none-any.whl" --yes
+```
+
+These are URL templates, not a claim that a release already exists. Verify a
+downloaded wheel against the release's `SHA256SUMS` before installing it.
+For a private repository, authenticate and download the asset first, then use
+its local path with `az extension add --source`. GitHub hosting does not add
+the extension to an Azure CLI index or enable installation by name.
+
+For a local build that retains the same CLI-verified wheel without publishing:
+
+```powershell
+$env:AZCAP_OFFLINE_ONLY = "1"
+python tests\run_checks.py --wheel-output dist
+```
+
+This requires the azdev setup above. Add `--skip-azdev` for local development
+checks; the release build uses this option because its separate CI dependency
+runs the full azdev checks. The runner refuses to replace an existing wheel
+and removes incomplete output if its own export fails or is interrupted.
+
+The release dependency lock is
+[requirements-release.txt](tests/requirements-release.txt). Linux Python 3.12
+CI installs it with `--require-hashes --only-binary=:all:`. Review regenerated
+pins/hashes and that CI result when updating dependencies. To regenerate with
+uv (without adding an index URL or credentials to the lock):
+
+```powershell
+uv pip compile tests\requirements-ci.txt --python-version 3.12 --python-platform x86_64-unknown-linux-gnu --generate-hashes --no-annotate --no-header --output-file tests\requirements-release.txt
+```
+
+Keep only SHA-256 hash records if a package mirror emits additional legacy
+hash algorithms. Do not remove any package pin or its SHA-256 records.
 
 ### Validation
 
