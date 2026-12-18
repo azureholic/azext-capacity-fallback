@@ -395,12 +395,18 @@ def run_azdev_checks(env):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    wheel_options = parser.add_mutually_exclusive_group()
     parser.add_argument(
         "--skip-azdev",
         action="store_true",
         help="Skip azdev style, linter, and guarded command tests.",
     )
-    parser.add_argument(
+    wheel_options.add_argument(
+        "--skip-wheel",
+        action="store_true",
+        help="Skip wheel build and resource checks when build tools are validated separately.",
+    )
+    wheel_options.add_argument(
         "--wheel-output",
         type=Path,
         help="CLI-verify and retain the checked wheel in this directory after all checks pass.",
@@ -425,7 +431,11 @@ def main(argv=None):
             install_network_guard()
             run_unit_tests()
             validate_schema()
-            wheel_path = build_and_check_wheel(env, temporary_root)
+            wheel_path = None
+            if args.skip_wheel:
+                print("Skipping wheel checks as requested.")
+            else:
+                wheel_path = build_and_check_wheel(env, temporary_root)
             if args.skip_azdev:
                 print("Skipping azdev checks as requested.")
             else:
