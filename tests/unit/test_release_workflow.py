@@ -82,6 +82,9 @@ class ReleaseWorkflowTests(TestCase):
         bash = shutil.which("bash")
         if bash is None:
             raise RuntimeError("Bash is required to test the Linux publishing job.")
+        outputs = dict(
+            line.split("=", 1) for line in (root / "outputs").read_text(encoding="utf-8").splitlines()
+        )
         return subprocess.run(
             [bash, "-e", "-o", "pipefail", script.name],
             cwd=root,
@@ -92,6 +95,7 @@ class ReleaseWorkflowTests(TestCase):
                 "GH_REPO": "example/capacity-fallback",
                 "RELEASE_TAG": "v0.1.0.dev0",
                 "RELEASE_WHEEL": "capacity_fallback-0.1.0.dev0-py3-none-any.whl",
+                "EXPECTED_SHA256": outputs["sha256"],
                 "PRERELEASE": "true",
                 "GITHUB_SHA": "a" * 40,
                 "GITHUB_SERVER_URL": "https://github.example",
@@ -108,9 +112,10 @@ class ReleaseWorkflowTests(TestCase):
             dist = self.prepare(root, "0.1.0.dev0")
             self.run_metadata(root, prerelease=True)
             wheel = next(dist.glob("*.whl"))
+            digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
             self.assertEqual(
                 (dist / "SHA256SUMS").read_text(encoding="utf-8"),
-                f"{hashlib.sha256(wheel.read_bytes()).hexdigest()} *{wheel.name}\n",
+                f"{digest} *{wheel.name}\n",
             )
             notes = (dist / "RELEASE_NOTES.md").read_text(encoding="utf-8")
             self.assertIn(
@@ -122,7 +127,7 @@ class ReleaseWorkflowTests(TestCase):
             self.assertIn("provisional schema gates", notes)
             self.assertEqual(
                 (root / "outputs").read_text(encoding="utf-8"),
-                f"tag=v0.1.0.dev0\nwheel={wheel.name}\n",
+                f"tag=v0.1.0.dev0\nwheel={wheel.name}\nsha256={digest}\n",
             )
 
     def test_development_and_release_candidate_versions_cannot_be_marked_stable(self):
@@ -178,13 +183,18 @@ class ReleaseWorkflowTests(TestCase):
 
     @skipUnless(sys.platform == "linux", "The release publishing job runs Bash on Linux.")
     def test_bad_checksum_wrong_manifest_or_existing_tag_prevents_release_creation(self):
-        for failure in ("checksum", "manifest", "tag"):
+        for failure in ("checksum", "manifest", "replaced-bundle", "tag"):
             with self.subTest(failure=failure), TemporaryDirectory() as directory:
                 root = Path(directory)
                 dist = self.prepare(root, "0.1.0.dev0")
                 self.run_metadata(root, prerelease=True)
                 if failure == "checksum":
                     next(dist.glob("*.whl")).write_bytes(b"modified-after-validation")
+                elif failure == "replaced-bundle":
+                    wheel = next(dist.glob("*.whl"))
+                    wheel.write_bytes(b"replaced-wheel")
+                    digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+                    (dist / "SHA256SUMS").write_text(f"{digest} *{wheel.name}\n", encoding="utf-8")
                 elif failure == "manifest":
                     other = dist / "other.whl"
                     other.write_bytes(b"unrelated-file")

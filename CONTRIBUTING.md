@@ -137,7 +137,8 @@ acceptance or release sign-off.
 
 The build job has read-only repository access. After any configured
 environment approval, a separate publishing job downloads that run's checked
-bundle, verifies `SHA256SUMS`, creates a new tag at the tested commit, and
+bundle by its immutable artifact ID, verifies the exact wheel and `SHA256SUMS`
+against the build job's digest, creates a new tag at the tested commit, and
 uses `gh release create` with the wheel and checksum so the CLI uploads to and
 publishes that exact draft, without a separate tag-based draft lookup.
 Existing tags/releases/assets are not overwritten. A failed publication may
