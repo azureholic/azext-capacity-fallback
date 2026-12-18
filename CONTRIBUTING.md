@@ -6,11 +6,13 @@ Keep discussions respectful, constructive, and inclusive.
 
 ## Before you start
 
-The development wheel, plan loader, and command/help registration are
-available. CI and offline CLI contract checks are implemented. Provider calls,
-placement evaluation, deployment fallback, and integrations are not complete;
-do not treat planned command operations or unchecked tasks as delivered
-functionality.
+The core pre-flight and deployment workflows, offline explain command, and
+thin integrations are implemented, with CI and offline CLI contract checks.
+The extension remains unreleased. Live Reader-only sandbox validation and
+decision-log schema alignment (D03) are still outstanding, along with release
+preparation. Offline checks do not establish live acceptance or freeze the
+provisional decision-log contract. See the [current limitations](README.md#safety-and-current-limitations)
+and [decision gates](docs/implementation-plan/plan.md#decision-gates-and-specification-gaps).
 
 Read:
 
