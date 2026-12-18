@@ -1,3 +1,6 @@
--r requirements-ci.txt
 azdev==0.2.15
+azure-cli-core==2.94.1
 azure-cli==2.94.1
+jsonschema==4.26.0
+PyYAML==6.0.5
+wheel==0.48.0

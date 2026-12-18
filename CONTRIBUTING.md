@@ -227,6 +227,10 @@ access, clears Azure/live-test environment variables, and refuses scenario
 playback if a required recording is missing. Do not run `azdev test` directly
 in ordinary CI or record missing scenarios.
 
+CI runs the wheel checks in its Python matrix and uses `--skip-wheel` in the
+azdev job: azdev 0.2.15 requires setuptools `<80`, while the extension build
+requires setuptools `>=84.2.1`.
+
 Ordinary tests must use `MockProvider`, transport mocks, or explicitly guarded
 playback. Live tests require separate opt-in and a designated sandbox
 subscription. A contribution does not authorize deployments, billed probes,

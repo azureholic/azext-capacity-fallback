@@ -82,4 +82,4 @@ jobs:
       - name: Run checks in offline mode
         env:
           AZDEV_CONFIG_DIR: ${{ runner.temp }}/azdev-config
-        run: python tests/run_checks.py
+        run: python tests/run_checks.py --skip-wheel

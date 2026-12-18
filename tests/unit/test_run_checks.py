@@ -21,6 +21,27 @@ RUN_CHECKS_SPEC.loader.exec_module(RUN_CHECKS)
 
 
 class CheckRunnerSafetyTests(TestCase):
+    def test_skip_wheel_runs_unit_schema_and_azdev_checks_without_building(self):
+        with (
+            patch.dict("os.environ", {"AZCAP_OFFLINE_ONLY": "1"}, clear=True),
+            patch.object(RUN_CHECKS, "install_network_guard"),
+            patch.object(RUN_CHECKS, "run_unit_tests") as unit_tests,
+            patch.object(RUN_CHECKS, "validate_schema") as schema,
+            patch.object(RUN_CHECKS, "build_and_check_wheel") as build,
+            patch.object(RUN_CHECKS, "run_azdev_checks") as azdev,
+        ):
+            result = RUN_CHECKS.main(["--skip-wheel"])
+
+        self.assertEqual(result, 0)
+        unit_tests.assert_called_once_with()
+        schema.assert_called_once_with()
+        build.assert_not_called()
+        azdev.assert_called_once()
+
+    def test_skip_wheel_cannot_be_combined_with_wheel_output(self):
+        with self.assertRaises(SystemExit):
+            RUN_CHECKS.main(["--skip-wheel", "--wheel-output", "dist"])
+
     def test_azdev_registers_source_metadata_before_style_and_linter(self):
         with patch.object(RUN_CHECKS, "run_checked") as run:
             RUN_CHECKS.run_azdev_checks({})
