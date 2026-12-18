@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python ${{ matrix.python-version }} on ${{ matrix.os }} offline checks
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Use the Intel pool to avoid recurring arm64 runner allocation failures.
+        os: [ubuntu-latest, macos-15-intel, windows-latest]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - name: Check out extension
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install pinned offline test dependencies
+        run: python -m pip install -r tests/requirements-ci.txt
+      - name: Run unit, adapter, schema, and isolated wheel checks
+        env:
+          AZCAP_OFFLINE_ONLY: "1"
+        run: python tests/run_checks.py --skip-azdev
+
+  azdev:
+    name: Azure CLI style, linter, and guarded tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      AZCAP_OFFLINE_ONLY: "1"
+      VIRTUAL_ENV: ${{ github.workspace }}/.venv
+    steps:
+      - name: Check out extension
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out matching Azure CLI source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Azure/azure-cli
+          ref: 4e50574c20036bc712cf918e63d211c2a35eb32a
+          path: .azdev/azure-cli
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Create isolated azdev environment
+        run: |
+          python -m venv "$VIRTUAL_ENV"
+          echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
+      - name: Install pinned azdev dependencies
+        run: python -m pip install -r tests/requirements-azdev.txt
+      - name: Configure isolated azdev workspace
+        env:
+          AZDEV_CONFIG_DIR: ${{ runner.temp }}/azdev-config
+        run: azdev setup --cli "$GITHUB_WORKSPACE/.azdev/azure-cli" --repo "$GITHUB_WORKSPACE"
+      - name: Run checks in offline mode
+        env:
+          AZDEV_CONFIG_DIR: ${{ runner.temp }}/azdev-config
+        run: python tests/run_checks.py

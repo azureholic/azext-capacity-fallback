@@ -1,0 +1,4 @@
+{
+  "azext.minCliCoreVersion": "2.94.1",
+  "azext.isPreview": true
+}

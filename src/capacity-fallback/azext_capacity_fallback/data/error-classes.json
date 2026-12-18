@@ -1,0 +1,26 @@
+{
+  "classes": {
+    "CAPACITY": [
+      "AllocationFailed",
+      "ZonalAllocationFailed",
+      "OverconstrainedAllocationRequest",
+      "OverconstrainedZonalAllocationRequest"
+    ],
+    "ACCESS": ["SkuNotAvailable"],
+    "QUOTA": ["QuotaExceeded"],
+    "STOP": ["RequestDisallowedByPolicy", "InvalidTemplate", "AuthorizationFailed"]
+  },
+  "wrappers": ["DeploymentFailed", "ResourceDeploymentFailure"],
+  "conditionalQuota": {
+    "code": "OperationNotAllowed",
+    "messagePattern": "\\b(?:quotas?|(?:v[ -]?cpus?|cores?)(?:\\s+count)?\\s+limits?|limits?\\s+(?:(?:of|for|on)\\s+)?(?:v[ -]?cpus?|cores?))\\b"
+  },
+  "references": [
+    "https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/windows/allocation-failure",
+    "https://learn.microsoft.com/en-us/troubleshoot/azure/azure-kubernetes/error-codes/zonalallocation-allocationfailed-error",
+    "https://learn.microsoft.com/en-us/azure/azure-resource-manager/troubleshooting/error-sku-not-available",
+    "https://learn.microsoft.com/en-us/azure/azure-resource-manager/troubleshooting/error-resource-quota",
+    "https://learn.microsoft.com/en-us/troubleshoot/azure/azure-kubernetes/create-upgrade-delete/quota-exceeded-during-creation-upgrade",
+    "https://learn.microsoft.com/en-us/azure/azure-resource-manager/troubleshooting/common-deployment-errors"
+  ]
+}

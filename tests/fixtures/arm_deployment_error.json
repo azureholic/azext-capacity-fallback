@@ -1,0 +1,11 @@
+{
+  "error": {
+    "code": "DeploymentFailed",
+    "details": [
+      {
+        "code": "ResourceDeploymentFailure",
+        "details": [{"code": "ZonalAllocationFailed", "message": "Placement failed."}]
+      }
+    ]
+  }
+}

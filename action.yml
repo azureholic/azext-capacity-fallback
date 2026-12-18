@@ -1,0 +1,210 @@
+name: Azure capacity fallback
+description: Run az capacity-fallback with an explicitly selected local wheel
+inputs:
+  extension-wheel:
+    description: Path to the compatible capacity-fallback wheel to install
+    required: true
+  plan:
+    description: Path to the YAML or JSON capacity plan
+    required: true
+  mode:
+    description: Command mode, either preflight or deploy
+    required: false
+    default: preflight
+  command:
+    description: JSON array of executable and arguments; required for deploy mode
+    required: false
+    default: ""
+outputs:
+  location:
+    description: Selected Azure region
+    value: ${{ steps.invoke.outputs.location }}
+  vmSize:
+    description: Selected VM size
+    value: ${{ steps.invoke.outputs.vmSize }}
+  zones:
+    description: Selected logical zones as a JSON array
+    value: ${{ steps.invoke.outputs.zones }}
+  outcome:
+    description: Capacity-fallback outcome
+    value: ${{ steps.invoke.outputs.outcome }}
+runs:
+  using: composite
+  steps:
+    - id: invoke
+      name: Install selected wheel and run capacity-fallback
+      shell: bash
+      env:
+        AZCAP_EXTENSION_WHEEL: ${{ inputs.extension-wheel }}
+        AZCAP_PLAN: ${{ inputs.plan }}
+        AZCAP_MODE: ${{ inputs.mode }}
+        AZCAP_COMMAND: ${{ inputs.command }}
+      run: |
+        python - <<'PY'
+        import json
+        import os
+        from pathlib import Path
+        import re
+        import secrets
+        import shutil
+        import subprocess
+        import sys
+
+
+        def fail(message, code=2):
+            print(f"capacity-fallback action: {message}", file=sys.stderr)
+            raise SystemExit(code)
+
+
+        wheel = Path(os.environ["AZCAP_EXTENSION_WHEEL"])
+        if wheel.suffix.lower() != ".whl" or not wheel.is_file():
+            fail("extension-wheel must name an existing local .whl file.")
+
+        plan = os.environ.get("AZCAP_PLAN", "")
+        if not plan:
+            fail("plan is required.")
+
+        mode = os.environ.get("AZCAP_MODE", "")
+        if mode not in ("preflight", "deploy"):
+            fail("mode must be either 'preflight' or 'deploy'.")
+
+        command = []
+        if mode == "deploy":
+            try:
+                command = json.loads(os.environ.get("AZCAP_COMMAND", ""))
+            except json.JSONDecodeError:
+                fail("command must be a JSON array of executable and argument strings.")
+            if (
+                not isinstance(command, list)
+                or not command
+                or not all(isinstance(part, str) for part in command)
+                or not command[0]
+            ):
+                fail("command must be a non-empty JSON array of strings.")
+        elif os.environ.get("AZCAP_COMMAND"):
+            fail("command is only valid when mode is 'deploy'.")
+
+        def az_command():
+            if sys.platform != "win32":
+                return ["az"]
+            if (executable := shutil.which("az")) and Path(executable).is_absolute():
+                launcher = Path(executable).resolve()
+                if launcher.suffix.casefold() == ".exe":
+                    return [str(launcher)]
+                if launcher.name.casefold() == "az.cmd" and launcher.parent.name.casefold() == "wbin":
+                    python = (launcher.parents[1] / "python.exe").resolve()
+                    if python.suffix.casefold() == ".exe" and python.is_file():
+                        return [str(python), "-P", "-m", "azure.cli"]
+            raise FileNotFoundError("No shell-free Azure CLI launcher was found.")
+
+
+        def run_az(arguments, description):
+            try:
+                result = subprocess.run(
+                    [*az_command(), *arguments],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    shell=False,
+                )
+            except FileNotFoundError:
+                fail("A shell-free Azure CLI launcher is required on the runner.", 127)
+            except OSError:
+                fail(f"could not start Azure CLI for {description}.", 127)
+            return result
+
+
+        def placement_failure(result):
+            messages = {
+                2: "Invalid capacity plan or wrapped command. Check the command inputs.",
+                10: "No viable placement passed pre-flight (access, quota, or zones).",
+                11: "Deployment exhausted its attempt budget or viable placements.",
+                20: "Wrapped deployment stopped on a non-fallback error.",
+                21: "A provider, CLI, or output operation failed.",
+            }
+            # Reconstruct only known diagnostics from numeric fields; never forward stderr.
+            patterns = {
+                10: r"ERROR: No viable placement passed pre-flight \(access=([0-9]{1,9}), "
+                    r"quota=([0-9]{1,9}), zones=([0-9]{1,9})\)\.",
+                11: r"ERROR: Deployment exhausted after ([0-9]{1,9}) command attempts\.",
+            }
+            pattern = patterns.get(result.returncode)
+            if pattern:
+                for line in result.stderr.splitlines():
+                    if match := re.fullmatch(pattern, line):
+                        if result.returncode == 10:
+                            access, quota, zones = match.groups()
+                            return f"No viable placement (access={access}, quota={quota}, zones={zones})."
+                        return f"Deployment exhausted after {match[1]} command attempts."
+            return messages.get(result.returncode, "Azure CLI could not run capacity-fallback.")
+
+
+        install = run_az(
+            [
+                "extension",
+                "add",
+                "--source",
+                str(wheel.resolve()),
+                "--yes",
+                "--upgrade",
+            ],
+            "installing the selected extension wheel",
+        )
+        if install.returncode:
+            fail(f"installing the selected extension wheel failed with exit code {install.returncode}.",
+                 install.returncode)
+        arguments = [
+            "capacity-fallback",
+            mode,
+            "--plan",
+            plan,
+            "--output",
+            "json",
+        ]
+        if mode == "deploy":
+            arguments.extend(["--", *command])
+
+        result = run_az(arguments, f"capacity-fallback {mode}")
+        if result.returncode:
+            fail(f"{placement_failure(result)} Exit code {result.returncode}.", result.returncode)
+        try:
+            output = json.loads(result.stdout)
+        except json.JSONDecodeError:
+            fail("capacity-fallback returned invalid JSON output.", 1)
+
+        if (
+            not isinstance(output, dict)
+            or not isinstance(output.get("location"), str)
+            or not output["location"]
+            or not isinstance(output.get("vmSize"), str)
+            or not output["vmSize"]
+            or not isinstance(output.get("zones"), list)
+            or not all(type(zone) is int for zone in output["zones"])
+            or not isinstance(output.get("outcome"), str)
+            or not output["outcome"]
+        ):
+            fail("capacity-fallback output did not contain the required placement fields.", 1)
+
+        values = {
+            "location": output["location"],
+            "vmSize": output["vmSize"],
+            "zones": json.dumps(output["zones"], separators=(",", ":")),
+            "outcome": output["outcome"],
+        }
+        output_file = os.environ.get("GITHUB_OUTPUT")
+        summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
+        if not output_file or not summary_file:
+            fail("GitHub output and step-summary paths are required.", 1)
+
+        try:
+            with open(output_file, "a", encoding="utf-8") as stream:
+                for name, value in values.items():
+                    delimiter = f"AZCAP_{secrets.token_hex(16)}"
+                    while delimiter in value:
+                        delimiter = f"AZCAP_{secrets.token_hex(16)}"
+                    stream.write(f"{name}<<{delimiter}\n{value}\n{delimiter}\n")
+            with open(summary_file, "a", encoding="utf-8") as stream:
+                stream.write("Capacity fallback completed successfully.\n")
+        except OSError:
+            fail("could not write GitHub outputs or the step summary.", 1)
+        PY

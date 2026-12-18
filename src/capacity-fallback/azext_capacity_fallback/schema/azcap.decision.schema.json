@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Capacity fallback decision log (azcap/decision/v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "runId",
+    "timestampUtc",
+    "subscriptionHash",
+    "requested",
+    "zoneMappings",
+    "attempts",
+    "outcome",
+    "notes"
+  ],
+  "properties": {
+    "schema": {"const": "azcap/decision/v1"},
+    "runId": {"type": "string", "format": "uuid"},
+    "timestampUtc": {"type": "string", "format": "date-time"},
+    "workload": {"type": "string"},
+    "subscriptionHash": {"type": "string", "pattern": "^[a-f0-9]{16}$"},
+    "subscriptionId": {"type": "string", "format": "uuid"},
+    "requested": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instances", "zones"],
+      "properties": {
+        "instances": {"type": "integer", "minimum": 1},
+        "zones": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode"],
+          "properties": {
+            "mode": {"enum": ["none", "any", "explicit"]},
+            "count": {"type": "integer", "minimum": 1, "maximum": 3},
+            "logical": {
+              "type": "array",
+              "items": {"type": "integer", "minimum": 1},
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "mode": {"const": "none"},
+                "count": false,
+                "logical": false
+              }
+            },
+            {
+              "properties": {
+                "mode": {"const": "any"},
+                "logical": false
+              },
+              "required": ["count"]
+            },
+            {
+              "properties": {
+                "mode": {"const": "explicit"},
+                "count": false
+              },
+              "required": ["logical"]
+            }
+          ]
+        }
+      }
+    },
+    "zoneMappings": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["logical", "physical"],
+          "properties": {
+            "logical": {"type": "integer", "minimum": 1},
+            "physical": {"type": "string", "minLength": 1}
+          }
+        }
+      }
+    },
+    "attempts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["n", "region", "size", "phase", "result"],
+        "properties": {
+          "n": {"type": "integer", "minimum": 1},
+          "region": {"type": "string", "minLength": 1},
+          "size": {"type": "string", "minLength": 1},
+          "zones": {
+            "type": "array",
+            "items": {"type": "integer", "minimum": 1}
+          },
+          "phase": {"enum": ["preflight", "deploy", "probe"]},
+          "result": {"enum": ["rejected", "failed", "succeeded"]},
+          "reason": {"type": "string", "minLength": 1},
+          "shortfallVcpu": {"type": "integer", "minimum": 1},
+          "class": {"enum": ["CAPACITY", "ACCESS", "QUOTA", "STOP"]},
+          "errorCode": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "outcome": {
+      "enum": ["ready", "blocked", "deployed", "exhausted", "failed"]
+    },
+    "chosen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["region", "size", "zones"],
+      "properties": {
+        "region": {"type": "string", "minLength": 1},
+        "size": {"type": "string", "minLength": 1},
+        "zones": {
+          "type": "array",
+          "items": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {"type": "string"}
+    }
+  }
+}

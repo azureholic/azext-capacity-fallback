@@ -3,9 +3,8 @@
 ## Project status and scope
 
 capacity-fallback is an independently maintained project, not a
-Microsoft-supported product. This repository currently contains documentation
-and an implementation plan; there is no released extension or supported release
-version yet.
+Microsoft-supported product. Development has started, but there is no released extension or supported
+release version yet.
 
 Reports about the current default branch are welcome, including unsafe
 instructions, exposed secrets, or issues in repository customizations. A

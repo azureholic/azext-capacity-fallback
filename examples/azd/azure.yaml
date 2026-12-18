@@ -1,0 +1,12 @@
+name: azcap-placement-example
+
+hooks:
+  preprovision:
+    windows:
+      shell: pwsh
+      run: python ./hooks/preprovision.py
+      interactive: false
+    posix:
+      shell: sh
+      run: python3 ./hooks/preprovision.py
+      interactive: false

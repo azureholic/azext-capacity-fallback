@@ -13,19 +13,19 @@
     "covered_plan_items": 20,
     "missing_plan_items": 0,
     "coverage_percentage": 100.0,
-    "total_tasks_generated": 40,
+    "total_tasks_generated": 41,
     "orphan_tasks": 0
   },
   "decision_gates": [
     {"id": "D01", "description": "Quota stop/fallback default and automatic escalation draft policy", "directly_blocks": ["T019"]},
     {"id": "D02", "description": "Project licensing, repository home, publication ownership and optional distribution channel", "directly_blocks": ["T039"]},
     {"id": "D03", "description": "Accept or explicitly defer external log-schema alignment before contract freeze", "directly_blocks": ["T039"]},
-    {"id": "D04", "description": "Size-specific zone enumeration, minimum count and supersets-last ordering", "directly_blocks": ["T009"]},
+    {"id": "D04", "description": "Resolved: per-size zone combinations ordered by ascending cardinality then numeric lexicographic tuples, preserving fallbackOrder", "directly_blocks": []},
     {"id": "D05", "description": "Canonical Azure DevOps template path and optional compatibility template", "directly_blocks": ["T024"]},
     {"id": "D06", "description": "Provider cleanup operations and trustworthy failed-attempt ownership evidence", "directly_blocks": ["T021"]},
     {"id": "D07", "description": "Multi-zone probe quantities, release/failure lifecycle and unsupported outcomes", "directly_blocks": ["T029"]},
-    {"id": "D08", "description": "Pagination and exact request-budget accounting", "directly_blocks": ["T007"]},
-    {"id": "D09", "description": "Explicit CLI process exit/error contracts, including API/output-write failures", "directly_blocks": ["T001"]}
+    {"id": "D08", "description": "Resolved: consume all pages before use; the seven-request ceiling applies to the unpaginated AC1 fixture", "directly_blocks": []},
+    {"id": "D09", "description": "Resolved: reserve exit 21 for provider/API/CLI infrastructure/probe/output I/O; preserve 0/2/10/11/20", "directly_blocks": []}
   ],
   "phases": [
     {
@@ -35,15 +35,16 @@
         {
           "item_id": "1.1", "description": "Extension, CLI and provider contracts",
           "tasks": [
-            {"task_id": "T001", "description": "Scaffold native extension wheel/loader/help, CLI/Python compatibility and provider/error contracts", "status": "pending", "depends_on": [], "blocked_by": ["D09"]},
-            {"task_id": "T002", "description": "Add MockProvider, sanitized fixtures and contract/call-count tests", "status": "pending", "depends_on": ["T001"], "blocked_by": []}
+            {"task_id": "T000", "description": "Build and verify the development wheel scaffold and CLI metadata without command behavior", "status": "completed", "depends_on": [], "blocked_by": []},
+            {"task_id": "T001", "description": "Register native commands/help and establish CLI/Python compatibility and provider/error contracts", "status": "completed", "depends_on": ["T000"], "blocked_by": []},
+            {"task_id": "T002", "description": "Add MockProvider, sanitized fixtures and contract/call-count tests", "status": "completed", "depends_on": ["T001"], "blocked_by": []}
           ]
         },
         {
           "item_id": "1.2", "description": "Plan schema, loading and validation",
           "tasks": [
-            {"task_id": "T003", "description": "Implement packaged plan schema and YAML/JSON loader with subscription conflict validation", "status": "pending", "depends_on": ["T001"], "blocked_by": []},
-            {"task_id": "T004", "description": "Test malformed/invalid plans, substitutions, subscription conflicts and actual CLI exit 2", "status": "pending", "depends_on": ["T002", "T003"], "blocked_by": []}
+            {"task_id": "T003", "description": "Implement packaged plan schema and pure YAML/JSON loader with subscription conflict validation", "status": "completed", "depends_on": ["T000"], "blocked_by": []},
+            {"task_id": "T004", "description": "Test malformed/invalid plans, substitutions, subscription conflicts and actual CLI exit 2", "status": "completed", "depends_on": ["T002", "T003"], "blocked_by": []}
           ]
         },
         {
@@ -62,15 +63,15 @@
         {
           "item_id": "2.1", "description": "Azure provider, discovery and run cache",
           "tasks": [
-            {"task_id": "T007", "description": "Implement authenticated in-process read-only clients/REST, active cloud, paging and caches", "status": "pending", "depends_on": ["T002"], "blocked_by": ["D08"]},
-            {"task_id": "T008", "description": "Mock provider transports and test errors/restrictions/paging/caches/budgets/clouds without subprocess/network access", "status": "pending", "depends_on": ["T007"], "blocked_by": []}
+            {"task_id": "T007", "description": "Implement authenticated in-process read-only clients/REST, active cloud, paging and caches", "status": "completed", "depends_on": ["T002"], "blocked_by": []},
+            {"task_id": "T008", "description": "Mock provider transports and test errors/restrictions/paging/caches/budgets/clouds without subprocess/network access", "status": "completed", "depends_on": ["T007"], "blocked_by": []}
           ]
         },
         {
           "item_id": "2.2", "description": "Deterministic candidate and zone expansion",
           "tasks": [
-            {"task_id": "T009", "description": "Implement configurable ranked candidate/zone expansion inside residency boundaries", "status": "pending", "depends_on": ["T004", "T007"], "blocked_by": ["D04"]},
-            {"task_id": "T010", "description": "Test zone-specific order, alternate fallback order and seeded residency/determinism", "status": "pending", "depends_on": ["T009"], "blocked_by": []}
+            {"task_id": "T009", "description": "Implement configurable ranked candidate/zone expansion inside residency boundaries", "status": "completed", "depends_on": ["T004", "T007"], "blocked_by": []},
+            {"task_id": "T010", "description": "Test zone-specific order, alternate fallback order and seeded residency/determinism", "status": "completed", "depends_on": ["T009"], "blocked_by": []}
           ]
         },
         {
@@ -234,7 +235,7 @@
     "passed": true,
     "errors": [],
     "warnings": [
-      "All 40 implementation tasks remain pending.",
+      "All 36 implementation tasks remain pending.",
       "Decision gates require reviewed owner decisions before affected work is finalized.",
       "T036 requires explicit sandbox authorization; release publication is not authorized by this plan."
     ]

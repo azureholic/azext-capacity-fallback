@@ -1,0 +1,1 @@
+{"@level":"error","type":"diagnostic","diagnostic":{"severity":"error","summary":"Error creating virtual machine","detail":"unexpected status 409 with response: {\"error\":{\"code\":\"SkuNotAvailable\",\"message\":\"VM size is unavailable.\"}}"}}

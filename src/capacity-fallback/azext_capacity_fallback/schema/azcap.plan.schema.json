@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Capacity fallback plan (azcap/v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "quantity", "zones", "residency", "regions", "sizes"],
+  "$defs": {
+    "nonBlankString": {"type": "string", "pattern": "\\S"},
+    "names": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/nonBlankString"},
+      "minItems": 1,
+      "uniqueItems": true
+    }
+  },
+  "properties": {
+    "apiVersion": {"const": "azcap/v1"},
+    "workload": {"type": "string"},
+    "subscriptionId": {"type": "string", "format": "uuid"},
+    "resourceKind": {"const": "virtualMachines"},
+    "quantity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instances"],
+      "properties": {"instances": {"type": "integer", "minimum": 1}}
+    },
+    "zones": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {"enum": ["none", "any", "explicit"]},
+        "count": {"type": "integer", "minimum": 1, "maximum": 3},
+        "logical": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "integer", "minimum": 1}
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {"mode": {"const": "none"}, "count": false, "logical": false}
+        },
+        {
+          "properties": {"mode": {"const": "any"}, "logical": false},
+          "required": ["count"]
+        },
+        {
+          "properties": {"mode": {"const": "explicit"}, "count": false},
+          "required": ["logical"]
+        }
+      ]
+    },
+    "residency": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"allowedRegions": {"$ref": "#/$defs/names"}},
+      "required": ["allowedRegions"]
+    },
+    "regions": {"$ref": "#/$defs/names"},
+    "sizes": {"$ref": "#/$defs/names"},
+    "fallbackOrder": {
+      "type": "array",
+      "items": {"enum": ["size", "zone", "region"]},
+      "minItems": 3,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "default": ["size", "zone", "region"]
+    },
+    "attempts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxTotal": {"type": "integer", "minimum": 1},
+        "perCandidateRetries": {"type": "integer", "minimum": 0},
+        "backoffSeconds": {"type": "number", "minimum": 0}
+      }
+    },
+    "quota": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "headroomPercentWarn": {"type": "number", "minimum": 0, "maximum": 100}
+      }
+    },
+    "odcr": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "probe": {"type": "boolean", "const": false, "default": false},
+        "mode": {"enum": ["probe-and-release", "probe-and-keep"]}
+      }
+    },
+    "outputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "decisionLog": {"$ref": "#/$defs/nonBlankString"},
+        "paramsFile": {"$ref": "#/$defs/nonBlankString"}
+      }
+    },
+    "parameterMap": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "location": {"$ref": "#/$defs/nonBlankString"},
+        "vmSize": {"$ref": "#/$defs/nonBlankString"},
+        "zones": {"$ref": "#/$defs/nonBlankString"}
+      }
+    },
+    "regionOverrides": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/nonBlankString"},
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {"$ref": "#/$defs/nonBlankString"}
+      }
+    },
+    "onFailedAttempt": {"const": "leave", "default": "leave"}
+  }
+}

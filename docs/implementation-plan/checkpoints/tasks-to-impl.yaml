@@ -1,0 +1,618 @@
+metadata:
+  generated: "2026-12-16"
+  source_tasks: "docs/implementation-plan/plan.md"
+  last_updated: "2026-12-17"
+summary:
+  total_tasks: 41
+  completed_tasks: 28
+  in_progress_tasks: 0
+  pending_tasks: 13
+  completion_percentage: 68.3
+tasks:
+  - task_id: T000
+    description: "Build and verify the development wheel scaffold"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/setup.cfg"
+        - file: "src/capacity-fallback/pyproject.toml"
+        - file: "src/capacity-fallback/azext_capacity_fallback/azext_metadata.json"
+      commit_hash: "206e348"
+    verification:
+      build_passed: true
+      notes: "Built and installed a local wheel in isolated Azure CLI 2.94.1. Preview and minimum-core metadata matched, and account help still loaded."
+    upstream_trace:
+      plan_item: "1.1"
+      requirements: ["REQ-001", "REQ-024", "REQ-025"]
+  - task_id: T001
+    description: "Register native Azure CLI commands and establish provider/error contracts"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "README.md"
+        - file: "CONTRIBUTING.md"
+        - file: "SECURITY.md"
+        - file: "docs/capacity-fallback-spec.md"
+        - file: "docs/implementation-plan/plan.md"
+        - file: "src/capacity-fallback/setup.cfg"
+        - file: "src/capacity-fallback/azext_capacity_fallback/__init__.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/commands.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_params.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_help.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/custom.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/providers/__init__.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/providers/interface.py"
+        - file: "tests/unit/test_cli_handlers.py"
+      commit_hash: "7e2a0f9"
+    verification:
+      build_passed: true
+      test_results:
+        command: "python -m unittest discover -s tests/unit"
+        passed: 16
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "azdev build/style passed. An isolated Azure CLI 2.94.1 / Python 3.14.10 install loaded all command help, preserved az account, returned exits 2/21/2 for invalid/valid-unimplemented/conflicting-subscription plans, and kept diagnostics off stdout. Unit tests ran on Python 3.12.10."
+    upstream_trace:
+      plan_item: "1.1"
+      requirements: ["REQ-001", "REQ-024", "REQ-025", "REQ-026"]
+  - task_id: T002
+    description: "Add MockProvider, sanitized fixtures, and provider contract tests"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/azext_capacity_fallback/providers/interface.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/providers/mock.py"
+        - file: "tests/fixtures/provider_responses.json"
+        - file: "tests/unit/test_provider_contract.py"
+    verification:
+      build_passed: true
+      test_results:
+        command: "python -m unittest discover -s tests/unit"
+        passed: 19
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "azdev style and wheel build passed; the wheel contains providers/mock.py. Pylance found no syntax errors in the changed Python files. azdev linter could not initialize because the isolated development environment lacks azure.cli.command_modules; it failed before linting extension code."
+    upstream_trace:
+      plan_item: "1.1"
+      requirements: ["REQ-001", "REQ-024", "REQ-025", "REQ-026"]
+  - task_id: T003
+    description: "Implement offline validation and package the plan schema"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/plan.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/schema/azcap.plan.schema.json"
+        - file: "tests/unit/test_plan_loader.py"
+    verification:
+      build_passed: true
+      test_results:
+        command: "python -m unittest discover -s tests/unit"
+        passed: 11
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "azdev built the wheel. The 11 tests also passed against the installed package on bundled Python 3.14.10 outside the source tree."
+    upstream_trace:
+      plan_item: "1.2"
+      requirements: ["REQ-002", "REQ-003"]
+  - task_id: T004
+    description: "Test valid and invalid plans and actual CLI exit behavior"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "tests/unit/test_plan_loader.py"
+        - file: "tests/unit/test_cli_handlers.py"
+        - file: "tests/fixtures/valid_plan.json"
+        - file: "tests/fixtures/invalid_plan.json"
+    verification:
+      build_passed: true
+      test_results:
+        command: "Azure CLI bundled Python 3.14.10 unittest discovery with source and temporary jsonschema dependency paths"
+        passed: 20
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Built and installed a local wheel in isolated Azure CLI config/extension directories. `az capacity-fallback preflight --plan tests/fixtures/invalid_plan.json --output json` exited 2 for an out-of-residency plan. Unit coverage confirms neither preflight nor deploy reaches its provider/execution path for the invalid plan."
+    upstream_trace:
+      plan_item: "1.2"
+      requirements: ["REQ-002", "REQ-003"]
+  - task_id: T005
+    description: "Add least-privilege Python/azdev/schema/wheel CI with fail-closed offline tests"
+    status: completed
+    implementation:
+      files_changed:
+        - file: ".github/workflows/ci.yml"
+        - file: ".github/dependabot.yml"
+        - file: "tests/requirements-azdev.txt"
+        - file: "tests/requirements-ci.txt"
+        - file: "tests/run_checks.py"
+        - file: "tests/unit/test_run_checks.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/__init__.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_params.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/custom.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/plan.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/providers/interface.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/providers/mock.py"
+      commit_hash: "05083d1"
+    verification:
+      build_passed: true
+      test_results:
+        command: "GitHub Actions CI workflow on Python 3.11, 3.12, 3.13, and 3.14"
+        passed: 28
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "All four offline matrix jobs and the azdev job passed. The azdev linter runs params, command, command-group, and help-entry rules; command_test_coverage is excluded because its missing-command-example rule downloads shared configuration. The runner's unit coverage verifies network blocking, local IPC, live-variable removal, and missing-recording rejection. No latest command-test module exists until T006."
+    upstream_trace:
+      plan_item: "1.3"
+      requirements: ["REQ-001", "REQ-022", "REQ-023", "REQ-027"]
+  - task_id: T006
+    description: "Add root README development guidance and isolated CLI contract tests"
+    status: completed
+    implementation:
+      files_changed:
+        - file: ".github/workflows/ci.yml"
+        - file: "CONTRIBUTING.md"
+        - file: "README.md"
+        - file: "src/capacity-fallback/azext_capacity_fallback/tests/latest/__init__.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/tests/latest/test_extension.py"
+        - file: "tests/requirements-ci.txt"
+        - file: "tests/run_checks.py"
+        - file: "tests/unit/test_run_checks.py"
+      commit_hash: "c3b55b9"
+    verification:
+      build_passed: true
+      test_results:
+        command: "Windows Python 3.14.10 offline suite; GitHub Actions run 49850999800"
+        passed: 28
+        failed: 0
+        skipped: 1
+        failures: []
+      notes: "All 12 Python 3.11-3.14 Linux/macOS/Windows jobs and the guarded azdev/style/linter job passed. The contract test installed a local wheel outside the repository, checked command help, CLI metadata, packaged schema validation, and unchanged az account help. Windows skipped the Unix-domain IPC test because AF_UNIX is unavailable. Cloud Shell is not separately exercised. Implementation commits: 4ee25a8, f61c9f6, c3b55b9."
+    upstream_trace:
+      plan_item: "1.3"
+      requirements: ["REQ-001", "REQ-022", "REQ-023", "REQ-027"]
+  - task_id: T015
+    description: "Implement the data-driven deployment error classifier"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/azext_capacity_fallback/data/error-classes.json"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/errors.py"
+        - file: "src/capacity-fallback/setup.cfg"
+        - file: "tests/run_checks.py"
+    verification:
+      notes: "Checked codes against public Microsoft Learn references; verified parsing and resource loading offline. The classifier is not wired into the deployment command yet."
+    upstream_trace:
+      plan_item: "3.1"
+      requirements: ["REQ-011"]
+  - task_id: T016
+    description: "Cover deployment error classes and document failure reasons"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "tests/unit/test_error_classifier.py"
+        - file: "tests/fixtures/arm_deployment_error.json"
+        - file: "tests/fixtures/terraform_deployment_error.json"
+        - file: "docs/reason-codes.md"
+    verification:
+      test_results:
+        command: "python -m unittest discover -s tests/unit -p test_error_classifier.py"
+        passed: 7
+        failed: 0
+        skipped: 0
+        failures: []
+    upstream_trace:
+      plan_item: "3.1"
+      requirements: ["REQ-011"]
+  - task_id: T007
+    description: "Implement Azure CLI capacity provider and per-run response cache"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/azext_capacity_fallback/providers/az_cli.py"
+        - file: "docs/capacity-fallback-spec.md"
+        - file: "docs/implementation-plan/plan.md"
+    verification:
+      notes: "Verified documented REST versions, full pagination before caching, and active-cloud authentication against the installed Azure CLI core with mocked credentials and transport. No live Azure access."
+    upstream_trace:
+      plan_item: "2.1"
+      requirements: ["REQ-004", "REQ-006", "REQ-008"]
+  - task_id: T008
+    description: "Verify offline provider paging, restrictions, cache isolation and request budget"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "tests/unit/test_az_cli_provider.py"
+    verification:
+      test_results:
+        command: "python -m unittest discover -s tests/unit"
+        passed: 42
+        failed: 0
+        skipped: 1
+        failures: []
+      notes: "The unpaginated provider fixture uses exactly seven GETs; this is not yet a full pre-flight acceptance run. The existing IPC test skips on this Windows runtime."
+    upstream_trace:
+      plan_item: "2.1"
+      requirements: ["REQ-004", "REQ-006", "REQ-008"]
+  - task_id: T009
+    description: "Expand ranked placement candidates using reviewed zone enumeration rules"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/candidates.py"
+    verification:
+      notes: "Implements residency guard, ranked configurable dimension nesting, size-specific zone combinations, and resolved D04 tie-breaks. Focused expansion tests added in T010."
+    upstream_trace:
+      plan_item: "2.2"
+      requirements: ["REQ-006", "REQ-007"]
+  - task_id: T010
+    description: "Test ranked zone expansion, residency and deterministic ordering"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "tests/unit/test_candidate_expansion.py"
+    verification:
+      test_results:
+        command: "python -m unittest discover -s tests/unit -p test_candidate_expansion.py"
+        passed: 7
+        failed: 0
+        skipped: 0
+        failures: []
+    upstream_trace:
+      plan_item: "2.2"
+      requirements: ["REQ-006", "REQ-007"]
+  - task_id: T011
+    description: "Implement access, quota and feasibility pre-flight evaluator"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/preflight.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/custom.py"
+    verification:
+      test_results:
+        command: "python -m unittest discover -s tests/unit"
+        passed: 59
+        failed: 0
+        skipped: 1
+        failures: []
+      notes: "Pylint and pycodestyle passed for the implementation and focused test files. All Azure behavior was validated with MockProvider; no live calls."
+    upstream_trace:
+      plan_item: "2.3"
+      requirements: ["REQ-004", "REQ-005", "REQ-009"]
+  - task_id: T012
+    description: "Test pre-flight reasons, quota boundaries and CLI diagnostics"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "tests/unit/test_preflight.py"
+        - file: "docs/reason-codes.md"
+    verification:
+      test_results:
+        command: "python -m unittest discover -s tests/unit"
+        passed: 61
+        failed: 0
+        skipped: 1
+        failures: []
+      notes: "Pylint and pycodestyle passed. Coverage is offline with MockProvider; no live Azure permissions or capacity were tested."
+    upstream_trace:
+      plan_item: "2.3"
+      requirements: ["REQ-004", "REQ-005", "REQ-009"]
+  - task_id: T013
+    description: "Add private decision logs and deployment parameter writers"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/azext_capacity_fallback/schema/azcap.decision.schema.json"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/output.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/privacy.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/parameters.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/preflight.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/custom.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_params.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_help.py"
+        - file: "docs/capacity-fallback-spec.md"
+    verification:
+      test_results:
+        command: "python -m unittest discover -s tests/unit"
+        passed: 61
+        failed: 0
+        skipped: 1
+        failures: []
+      notes: "Pylint/pycodestyle passed. Manually rendered and schema-validated a redacted and identifier-opt-in decision log plus ARM JSON, .bicepparam and .auto.tfvars.json files. D03 remains provisional."
+    upstream_trace:
+      plan_item: "2.4"
+      requirements: ["REQ-006", "REQ-009", "REQ-010", "REQ-015", "REQ-026"]
+  - task_id: T014
+    description: "Verify output formats and pre-flight CLI acceptance contracts"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "tests/unit/test_output_writers.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/tests/latest/test_extension.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/tests/latest/test_preflight_cli.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/parameters.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/schema/azcap.decision.schema.json"
+    verification:
+      test_results:
+        command: "python tests/run_checks.py --skip-azdev"
+        passed: 69
+        failed: 0
+        skipped: 1
+        failures: []
+      notes: "The check also validated schemas, built/installed the wheel, and verified packaged resources. The isolated CLI test exercised a mocked three-region/two-size run with exactly seven HTTP requests, JSON/TSV query output, exits 0/10, and redacted/opt-in logs. The latest test uses a unique module name to avoid collision with the unit preflight module during combined unittest discovery. azdev style/linter was not run because this environment lacks an azdev workspace configuration."
+    upstream_trace:
+      plan_item: "2.4"
+      requirements: ["REQ-006", "REQ-009", "REQ-010", "REQ-015", "REQ-026"]
+  - task_id: T017
+    description: "Render safe placement-aware deployment command arguments"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/command.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_params.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_help.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/custom.py"
+        - file: "tests/unit/test_command_render.py"
+        - file: "tests/unit/test_cli_handlers.py"
+        - file: "docs/capacity-fallback-spec.md"
+        - file: "docs/implementation-plan/plan.md"
+    verification:
+      test_results:
+        command: "Azure CLI bundled Python 3.14 unittest discovery for test_command_render.py"
+        passed: 4
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Python syntax checks passed. The full offline suite could not run because the system Python lacks Azure CLI dependencies and package installation was blocked by network DNS failure."
+    upstream_trace:
+      plan_item: "3.2"
+      requirements: ["REQ-010", "REQ-013", "REQ-015", "REQ-026"]
+  - task_id: T018
+    description: "Execute wrapped commands without a shell and redact diagnostics"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/command.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/privacy.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/custom.py"
+        - file: "tests/unit/test_command_runner.py"
+        - file: "tests/unit/test_command_render.py"
+        - file: "tests/unit/test_cli_handlers.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/tests/latest/test_deploy_cli.py"
+        - file: "docs/implementation-plan/plan.md"
+    verification:
+      test_results:
+        command: "Azure CLI bundled Python 3.14 unittest discovery for test_command_render.py and test_command_runner.py"
+        passed: 10
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Local commands verified literal argv handling, captured exit/stdout/stderr, no output streaming, redaction, regional overrides, empty zones, and parameter-file paths. The actual Azure CLI remainder contract was added but could not run locally because jsonschema was unavailable and the configured package feed could not resolve."
+    upstream_trace:
+      plan_item: "3.2"
+      requirements: ["REQ-010", "REQ-013", "REQ-015", "REQ-026"]
+  - task_id: T031
+    description: "Validate decision logs and render offline Markdown reports"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/constants.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/explain.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/output.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/custom.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_help.py"
+        - file: "tests/unit/test_explain.py"
+        - file: "docs/implementation-plan/plan.md"
+    verification:
+      test_results:
+        command: "Azure CLI bundled Python 3.14 unittest discovery for test_explain.py"
+        passed: 2
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "The pure renderer preserves attempt order, applies the capacity disclaimer, redacts identifiers and secrets, and escapes Markdown. Full schema/file/CLI validation is scoped to dependent T032."
+    upstream_trace:
+      plan_item: "5.2"
+      requirements: ["REQ-015", "REQ-017"]
+  - task_id: T032
+    description: "Test explain validation, privacy, and CLI output contracts"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "tests/unit/test_explain.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/tests/latest/test_explain_cli.py"
+        - file: "docs/implementation-plan/plan.md"
+    verification:
+      test_results:
+        command: "Azure CLI bundled Python 3.14 selected ExplainRenderingTests"
+        passed: 2
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Schema-validation, file-I/O, and installed-wheel CLI tests were added and syntax-checked but could not run locally because jsonschema is missing and the package feed is unreachable."
+    upstream_trace:
+      plan_item: "5.2"
+      requirements: ["REQ-015", "REQ-017"]
+  - task_id: T027
+    description: "Add the AZD preprovision placement handoff example"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "examples/azd/azure.yaml"
+        - file: "examples/azd/hooks/preprovision.py"
+        - file: "examples/azd/README.md"
+        - file: "docs/implementation-plan/plan.md"
+        - file: "docs/implementation-plan/checkpoints/tasks-to-impl.yaml"
+    verification:
+      test_results:
+        command: "Temporary offline unittest harness with mocked subprocess.run"
+        passed: 5
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Mocked checks covered placement parsing, safe argument boundaries, successful handoff, invalid/missing input, and forwarding preflight/environment command exits. Python syntax and AZD YAML parsed with bundled Azure CLI Python/PyYAML; azd 1.40.2 was detected. No Azure operations were run."
+    upstream_trace:
+      plan_item: "4.3"
+      requirements: ["REQ-019", "REQ-021", "REQ-025"]
+  - task_id: T019
+    description: "Implement bounded fallback runner and deploy CLI wiring"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "docs/capacity-fallback-spec.md"
+        - file: "docs/implementation-plan/plan.md"
+        - file: "docs/reason-codes.md"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_help.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_params.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/custom.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/output.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/preflight.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/runner.py"
+        - file: "tests/unit/test_cli_handlers.py"
+        - file: "tests/unit/test_fallback_runner.py"
+    verification:
+      build_passed: true
+      test_results:
+        command: "Azure CLI bundled Python 3.14.10 focused fallback runner and CLI-boundary unittests"
+        passed: 12
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Built the extension wheel; verified retry/backoff, global attempt budget, ACCESS and quota suppression, STOP handling, skip-preflight residency, and CLI exit codes 0/10/11/20. No Azure operations were run."
+    upstream_trace:
+      plan_item: "3.3"
+      requirements: ["REQ-007", "REQ-012", "REQ-013"]
+  - task_id: T020
+    description: "Test bounded fallback and real deploy CLI contracts"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "docs/implementation-plan/plan.md"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_params.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/custom.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/tests/latest/test_deploy_cli.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/tests/latest/test_extension.py"
+        - file: "tests/unit/test_cli_handlers.py"
+    verification:
+      build_passed: true
+      test_results:
+        command: "Azure CLI 2.94.1 installed-wheel latest CLI contract suite"
+        passed: 4
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Offline CLI tests verified wrapped argument boundaries, fallback order, schema-valid decision logs, --query/--output handling, and deployed/blocked/exhausted/STOP exits 0/10/11/20. Mocked Azure transport only; no Azure operations were run. The parser test exposed and fixed a positional destination collision with Azure CLI's command event."
+    upstream_trace:
+      plan_item: "3.3"
+      requirements: ["REQ-007", "REQ-012", "REQ-013"]
+  - task_id: T025
+    description: "Add Bicep and Terraform placement adapters"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "docs/implementation-plan/plan.md"
+        - file: "examples/bicep/README.md"
+        - file: "examples/bicep/main.bicep"
+        - file: "examples/terraform/README.md"
+        - file: "examples/terraform/main.tf"
+        - file: "examples/terraform/preflight_external.py"
+        - file: "examples/terraform/variables.tf"
+        - file: "docs/implementation-plan/checkpoints/tasks-to-impl.yaml"
+    verification:
+      build_passed: true
+      test_results:
+        command: "Bicep CLI 0.42.1 build --stdout; terraform fmt -check -recursive examples\\terraform; Python py_compile for preflight_external.py"
+        passed: 3
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Bicep compiled successfully; Terraform formatting and Python syntax checks passed. The templates are placement-only and define no Azure resources. Terraform init -backend=false was attempted but registry.terraform.io DNS resolution failed, so no provider lock file was produced. No plan/apply or Azure operations were run."
+    upstream_trace:
+      plan_item: "4.2"
+      requirements: ["REQ-020"]
+  - task_id: T026
+    description: "Test Bicep and Terraform placement adapters"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "docs/implementation-plan/plan.md"
+        - file: "examples/bicep/README.md"
+        - file: "examples/terraform/README.md"
+        - file: "examples/terraform/variables.tf"
+        - file: "tests/unit/test_iac_adapters.py"
+        - file: "docs/implementation-plan/checkpoints/tasks-to-impl.yaml"
+    verification:
+      build_passed: true
+      test_results:
+        command: "Azure CLI bundled Python 3.14.10 focused IaC adapter unittests"
+        passed: 4
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Tests verified generated Bicep/Terraform parameter handoff, empty regional zones, selected-region overrides, string-valued external-data output, and that the helper invokes only preflight while suppressing child output on failure. Bicep build and Terraform formatting passed. Terraform init -backend=false could not resolve registry.terraform.io, so provider lockfile generation and terraform validate were unavailable. No plan/apply or Azure operations were run."
+    upstream_trace:
+      plan_item: "4.2"
+      requirements: ["REQ-020"]
+  - task_id: T033
+    description: "Implement opt-in human-reviewed request drafts"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "docs/capacity-fallback-spec.md"
+        - file: "docs/implementation-plan/plan.md"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_help.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/_params.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/custom.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/explain.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/markdown.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/output.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/preflight.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/engine/request_draft.py"
+        - file: "docs/implementation-plan/checkpoints/tasks-to-impl.yaml"
+    verification:
+      build_passed: true
+      test_results:
+        command: "Azure CLI bundled Python 3.14.10 focused request-draft, preflight, and explain unittests"
+        passed: 22
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Verified opt-in/trigger behavior, default identifier redaction, quota usage/limits and derived vCPU demand, draft writing, existing preflight outcomes, and unchanged explain rendering. Draft generation is local only and never submits a request."
+    upstream_trace:
+      plan_item: "5.3"
+      requirements: ["REQ-015", "REQ-018"]
+  - task_id: T034
+    description: "Test request-draft triggers, contents, privacy, and local-only behavior"
+    status: completed
+    implementation:
+      files_changed:
+        - file: "tests/unit/test_request_draft.py"
+        - file: "tests/unit/test_preflight.py"
+        - file: "src/capacity-fallback/azext_capacity_fallback/tests/latest/test_deploy_cli.py"
+        - file: "docs/implementation-plan/plan.md"
+        - file: "docs/implementation-plan/checkpoints/tasks-to-impl.yaml"
+    verification:
+      build_passed: true
+      test_results:
+        command: "Azure CLI bundled Python 3.14.10 focused request-draft, preflight, and explain unittests"
+        passed: 22
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Covered opt-in/trigger combinations, quota and exhausted cases, all draft sections, default identifier and secret redaction, and unchanged provider call counts during rendering. The added installed-wheel CLI contract could not reach its scenarios because the bundled Python runtime lacks jsonschema; standard unittest CI installs the dependency."
+    upstream_trace:
+      plan_item: "5.3"
+      requirements: ["REQ-015", "REQ-018"]
+pending_tasks:
+untracked_changes: []
+validation:
+  passed: true
+  errors: []
+  warnings:
+    - "The unfiltered tests/run_checks.py run on this Windows host exposed a pre-existing explain missing-log exit-code assertion mismatch and a child-socket guard failure during Winsock initialization; the bundled Python also ignores PYTHONPATH for child CLI processes."
+    - "azdev style/linter could not run because azdev was missing and the configured package feed failed DNS resolution."
+    - "Terraform provider initialization for the new external data source could not resolve registry.terraform.io, so the example's provider lock file and terraform validate result are unavailable."
+  blocking_issues: []

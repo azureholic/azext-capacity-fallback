@@ -152,6 +152,36 @@ Validation rules (fail fast, exit code 2):
 - `sizes` non-empty; `regions` non-empty; `quantity.instances ≥ 1`.
 - `zones.mode=explicit` requires `logical`; `mode=any` requires `count` 1–3.
 - An explicit global `--subscription` must agree with the plan's subscription. A conflict fails validation rather than silently switching subscriptions; reuse caller credentials without modifying CLI defaults.
+- `outputs.decisionLog` and `outputs.paramsFile` must resolve to distinct files.
+  Relative output paths are interpreted from the command's working directory.
+  When `--emit-request-draft` is set, neither output may resolve to the draft
+  destination, `azcap-request-draft.md`. No output may refer to the input plan,
+  even through a symlink or hard link.
+
+For the file format, use UTF-8 and JSON-compatible YAML values (no aliases or
+duplicate keys). `${NAME}` references in string values are resolved after parsing
+and before validation. Missing or empty variables fail validation; substituted
+text is not re-parsed as YAML or JSON. Supply `subscriptionId`, when present, as
+a UUID. Ranked lists and optional settings are preserved as supplied.
+
+### CLI process exit contract
+
+The CLI boundary preserves these process exit codes:
+
+| Exit | Meaning |
+|---:|---|
+| 0 | Command completed successfully. |
+| 2 | Invalid plan or command input. |
+| 10 | Pre-flight completed, but no candidate passed access, quota, and zone checks. |
+| 11 | Deployment exhausted its eligible candidates. |
+| 20 | A wrapped deployment failed with a STOP/non-capacity error, including policy, authentication, template, or unknown errors. |
+| 21 | A provider/API, CLI infrastructure, capacity-probe, or output I/O operation failed. |
+
+Commands report expected input and provider failures through the CLI boundary;
+the pure engine does not exit the process. Provider, API, infrastructure, and
+output failures must not be reported as a successful result or as exhausted
+capacity. Preserve useful sanitized diagnostics on stderr. Other unexpected
+errors remain nonzero CLI failures and must not be converted to an outcome.
 
 ## 6. Pre-flight (`az capacity-fallback preflight`)
 
@@ -172,21 +202,42 @@ i.e. within a region try every size first, then alternative zone combinations, a
 
 | # | Check | Source (public API) | Rejection reason codes |
 |---|---|---|---|
-| C1 | Size offered in region for this subscription, and in which zones | `Microsoft.Compute/skus` (Resource SKUs list, filtered by location, include restricted) | `ACCESS_REGION_RESTRICTED`, `ACCESS_ZONE_RESTRICTED`, `ACCESS_OFFER_INELIGIBLE` (QuotaId restriction), `SIZE_UNKNOWN` |
+| C1 | Size offered in region for this subscription, and in which zones | `Microsoft.Compute/skus` ([Resource SKUs list](https://learn.microsoft.com/en-us/rest/api/compute/resource-skus/list), filtered by location, include restricted) | `ACCESS_REGION_RESTRICTED`, `ACCESS_ZONE_RESTRICTED`, `ACCESS_OFFER_INELIGIBLE` (location-scoped QuotaId restriction), `SIZE_UNKNOWN` |
 | C2 | Quota: family vCPU and total regional vCPU: `current + required ≤ limit` | `Microsoft.Compute/locations/{loc}/usages` | `QUOTA_FAMILY_SHORT`, `QUOTA_REGIONAL_SHORT` (include shortfall in vCPUs) |
 | C3 | Zone feasibility: enough unrestricted logical zones for `zones` rule | C1 output + subscription location zone mappings | `ZONES_INSUFFICIENT` |
 | C4 | (optional) Capacity proof via ODCR probe | Capacity reservation create/delete | `CAPACITY_PROBE_FAILED` |
 
 Derive `required vCPUs = instances × vCPUs(size)` from the SKU capabilities, never from a hand-maintained table.
 
-Cache SKU and usage responses per (subscription, region) for the run; one API call per region, not per candidate.
+For each run, start one SKU list and one usage list per (subscription, region),
+and one zone-mapping list per subscription, not per candidate. Follow every
+continuation page before caching or using a list for a placement decision.
+Retain restricted SKUs from all pages. If any page fails, report a provider
+failure instead of evaluating or deploying with partial data. Continuation
+requests may increase the request count in production.
+
+Public API references: [Resource SKUs list](https://learn.microsoft.com/en-us/rest/api/compute/resource-skus/list),
+[Compute usage list](https://learn.microsoft.com/en-us/rest/api/compute/usage/list?view=rest-compute-2022-03-01),
+and [subscription locations](https://learn.microsoft.com/en-us/rest/api/resources/subscriptions/list-locations?view=rest-resources-2022-12-01).
 
 ### 6.3 Zones
 
 - `mode: none` → one zone-set: regional (no zones).
-- `mode: any, count: N` → generate zone-sets from the size's *unrestricted* logical zones in that region; prefer sets that are a superset of earlier-tried sets last. If fewer than N unrestricted zones exist → `ZONES_INSUFFICIENT`.
+- `mode: any, count: N` → for each size, generate zone-sets from that
+  size's *unrestricted* logical zones in that region. Enumerate combinations
+  by ascending set size, starting at N and continuing through all available
+  zones, then sort combinations of equal size by ascending logical-zone tuples
+  (numeric lexicographic order). This tries minimum-size sets first and any
+  strict supersets later. Each size uses its own unrestricted-zone set. If
+  fewer than N unrestricted zones exist → `ZONES_INSUFFICIENT`.
 - `mode: explicit` → single zone-set; still validated against restrictions.
+- Enumerate region, size, and zone-set dimensions according to the plan's
+  `fallbackOrder`; the ordering rule above applies to zone sets for each size.
 - Always record the **logical→physical mapping** for the subscription in the decision log, so cross-subscription alignment issues are visible. Never assume zone 1 is the same physical zone across subscriptions.
+
+Match discovered region names case-insensitively to the plan's region names.
+Preserve the plan's region spelling and ranked order in placements and
+decision-log mapping keys; residency validation is unchanged.
 
 ### 6.4 Result
 
@@ -204,7 +255,7 @@ az capacity-fallback deploy --plan azcap.plan.yaml -- <wrapped command with {{lo
 Examples:
 ```bash
 az capacity-fallback deploy --plan azcap.plan.yaml -- \
-  az deployment group create -g rg-app -f main.bicep \
+  az deployment group create --subscription "{{subscriptionId}}" -g rg-app -f main.bicep \
     -p location={{location}} vmSize={{vmSize}} availabilityZones='{{zones:json}}'
 
 az capacity-fallback deploy --plan azcap.plan.yaml -- \
@@ -214,15 +265,37 @@ az capacity-fallback deploy --plan azcap.plan.yaml -- \
 
 Placeholder formats: `{{zones}}` (comma list), `{{zones:json}}` (JSON array), empty list when regional. Alternative to placeholders: `--params-file-mode` writes `paramsFile` and the wrapped command reads it (Bicep `.bicepparam`/ARM parameters JSON and Terraform `.auto.tfvars.json` writers both required).
 
-Register and test the wrapped argument remainder after `--` through Azure CLI's parser. Preserve argument boundaries without implicit shell evaluation. Capture subprocess output for classification and redacted diagnostics; do not stream raw child output into structured CLI stdout.
+`{{parameter.location}}`, `{{parameter.vmSize}}`, and `{{parameter.zones}}`
+resolve to the configured `parameterMap` names (or the corresponding default
+names). They can be used as argument values alongside the placement placeholders.
+`{{paramsFile}}` resolves to `outputs.paramsFile` only with
+`--params-file-mode`; that mode cannot be combined with inline placement
+placeholders. All substitutions preserve argument boundaries and are passed
+without shell evaluation. Literal closing braces in nested JSON are preserved,
+and substituted values are not interpreted as new templates.
+
+`{{subscriptionId}}` resolves to the subscription selected for the run and
+works in either parameter mode. Direct `az deployment` commands receive that
+ID in `--subscription` if omitted; an explicit value must match the resolved
+ID. The extension cannot infer the target of an arbitrary script or tool:
+configure it to consume `{{subscriptionId}}` or otherwise target the same
+subscription explicitly. Caller defaults are not changed.
+
+On Windows, a bare `az deployment` launches the Azure CLI Python module.
+Batch-file launchers are rejected because Windows can pass their arguments
+through a shell even when `shell=False`
+([Python subprocess security considerations](https://docs.python.org/3/library/subprocess.html#security-considerations)).
+
+Register and test the wrapped argument remainder after `--` through Azure CLI's parser. Preserve argument boundaries without implicit shell evaluation. Capture subprocess stdout and stderr for classification only. Report allowlisted failure metadata on stderr; never replay captured child text in CLI output or decision logs, including under `--include-identifiers`.
 
 ### 7.1 Algorithm
 
-1. Run pre-flight (unless `--skip-preflight`) to get the filtered candidate list (only candidates passing C1–C3, in order).
+1. Run pre-flight (unless `--skip-preflight`) to get the filtered candidate list (only candidates passing C1–C3, in order). When pre-flight is skipped, only `zones.mode: none` or `explicit` can be expanded without discovery; enforce the residency allowlist before running any command. Since VM family data is unavailable in this mode, a quota failure suppresses the rest of that region and fallback may continue only in another allowed region.
 2. For each candidate, up to `attempts.maxTotal`:
    1. Render the command; run it; capture exit code, stdout, stderr.
    2. On success → write decision log (`outcome: deployed`), exit 0.
    3. On failure → **classify** (§7.2):
+      - A negative child return code (signal termination on POSIX) → **stop**, exit `20`, without classifying captured output or making another attempt.
       - `CAPACITY` → retry same candidate `perCandidateRetries` times with backoff, then advance.
       - `ACCESS` → advance immediately (mark size/region as restricted for the rest of the run).
       - `QUOTA` → advance to next candidate with a **different VM family or region** (same family + region will fail the same way).
@@ -256,12 +329,21 @@ Allocation failures can leave partially created resources. Configurable `onFaile
 
 Never delete resource groups. Never delete anything not created by the failed attempt.
 
+**v1 scope decision:** implement `leave` only. Reject
+`delete-deployment-resources` during plan validation until the supported
+deployment-operation contract can prove resource ownership. No cleanup is
+performed implicitly.
+
 ## 8. Optional ODCR probe
 
 `odcr.probe: true` (or `--probe`) creates a capacity reservation group + reservation for the chosen (region, size, zone, quantity) before deploy, to turn "probably" into "proven".
 - Off by default; print a cost warning (reservations are billed at the pay-as-you-go rate whether used or not).
 - Modes: `probe-and-release` (delete after successful deploy check) or `probe-and-keep` (output the reservation group ID so the template can associate VMs with it — the recommended path for critical or schedule-stopped workloads).
 - Skip with a clear message for sizes/deployment types ODCR does not support; do not hard-code the support list — read it from the docs-derived data file and flag it as needing verification.
+
+**v1 scope decision:** ODCR probes are deferred. Reject `odcr.probe: true`
+during plan validation; do not create reservations or claim capacity based on
+an ODCR probe. Ordinary pre-flight remains read-only.
 
 ## 9. Outputs
 
@@ -293,17 +375,29 @@ Never delete resource groups. Never delete anything not created by the failed at
 - **No subscription IDs, tenant IDs, customer or resource names in clear text** by default (hash the subscription ID). `--include-identifiers` opt-in for private use.
 - Also emit a one-line GitHub/ADO job summary and set step outputs (`location`, `vmSize`, `zones`, `outcome`).
 
+The `.bicepparam` writer uses `using none` because the plan does not identify a
+template file; this syntax requires Bicep CLI 0.31.0 or later. See Microsoft's
+[Bicep parameter-file documentation](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/parameter-files).
+
 ### 9.2 `az capacity-fallback explain`
 
-Renders a decision log as Markdown (for PR comments, job summaries, or attaching to a quota/escalation request). Use an explicit `--markdown-file <path>` destination; return structured report metadata through normal Azure CLI output so Markdown does not conflict with `--output`/`--query`. This command is offline and must not require Azure login.
+Renders a decision log as Markdown (for PR comments, job summaries, or attaching to a quota/escalation request). Use an explicit `--markdown-file <path>` destination that does not identify the input decision log, even through a symlink or hard link. Return structured report metadata through normal Azure CLI output so Markdown does not conflict with `--output`/`--query`. This command is offline and must not require Azure login.
+
+In the report's attempts table, an omitted `zones` field means no zone set
+was recorded. Only an explicit empty `zones` array is shown as `regional`.
 
 ### 9.3 Escalation draft (optional, `--emit-request-draft`)
 
 When outcome is `exhausted` or blocked by quota, generate `azcap-request-draft.md` pre-filled with: service type, region(s) + reason placeholder, zone need, ranked sizes, quantity and vCPUs, alternatives tried with results, error codes, quota position, and placeholders for business impact, dates and support request numbers. This is a draft for a human; the tool never files anything.
 
+The file is created in the current working directory only when
+`--emit-request-draft` is explicitly supplied. Identifiers remain redacted
+unless `--include-identifiers` is also supplied; secrets are always redacted.
+
 ## 10. Extensibility
 
 - `IAzureCapacityProvider` Python protocol: `get_sku_availability`, `get_quota_usage`, `get_zone_mappings`, `new_capacity_probe`, `remove_capacity_probe`. Ship `AzCliProvider` and `MockProvider` (fixtures from JSON files). The provider receives the Azure CLI context for credentials, subscription validation, and cloud endpoints; the pure engine does not import CLI-core APIs.
+- The capacity-probe protocol methods are reserved for future work; v1 does not call them.
 - Resource kinds: v1 = `virtualMachines` (VMs, VMSS, AVD session hosts, AKS node pools use the same VM quota/SKUs). Design `resourceKind` in the plan so later providers (e.g. Foundry model deployments by deployment type) can plug in without changing the runner.
 - Sovereign/other clouds: resource manager endpoint and region list come from the active `az cloud` — never hard-code `management.azure.com`.
 
@@ -311,11 +405,16 @@ When outcome is `exhausted` or blocked by quota, generate `azcap-request-draft.m
 
 | Integration | Deliverable | Notes |
 |---|---|---|
-| GitHub Actions | `action.yml` composite action (`uses: <org>/azcap@v1`) | Inputs: `plan`, `mode` (`preflight`/`deploy`), `command`; invoke `az capacity-fallback`; require an explicitly selected wheel/version without changing the caller's index; outputs as in §9.1; OIDC login is the caller's job |
-| Azure DevOps | `templates/azcap-steps.yml` step template | Same inputs/outputs and explicit extension installation/version prerequisites |
+| GitHub Actions | `action.yml` composite action (`uses: <org>/azcap@v1`) | Inputs: required local `extension-wheel` and `plan`, `mode` (`preflight`/`deploy`), and a JSON-array `command` for deploy; invoke `az capacity-fallback`; outputs as in §9.1; OIDC login is the caller's job |
+| Azure DevOps | `templates/azdo/azcap-steps.yml` step template | Canonical nested path; no root-level forwarding alias. Inputs: local `extensionWheel`, `plan`, `mode`, and a command array for deploy; expose placement values as escaped step output variables |
 | Azure Developer CLI | Example `preprovision` hook invoking `az capacity-fallback preflight`, then writing `azd env set AZURE_LOCATION/VM_SIZE` | Docs + sample only, not an `azd` extension |
 | Terraform | Example using `.auto.tfvars.json` writer + wrapper; optional `external` data source script for pre-flight only | Never run `apply` inside a data source |
 | Bicep | `examples/bicep/` with `location`, `vmSize`, `availabilityZones` params and a `.bicepparam` produced by `az capacity-fallback preflight` | Show zone array empty = regional |
+
+On Windows, the Python adapters use a native `az.exe` on `PATH` or invoke
+the Azure CLI Windows Installer's Python module directly when `az` resolves
+to its `wbin\az.cmd` shim. The adapters never run the batch shim or assume
+Azure CLI is installed in their own Python runtime.
 
 ## 12. Repository layout
 
@@ -330,7 +429,7 @@ When outcome is `exhausted` or blocked by quota, generate `azcap-request-draft.m
   engine/                 pure plan/evaluation/classification/fallback logic
   providers/              interface.py, az_cli.py, mock.py
   data/error-classes.json
-  data/odcr-support.json   (docs-derived, marked "verify")
+  data/odcr-support.json   (future ODCR support; docs-derived, marked "verify")
   schema/azcap.plan.schema.json
   schema/azcap.decision.schema.json
   tests/latest/           azdev-discoverable offline command/scenario tests
@@ -347,7 +446,7 @@ When outcome is `exhausted` or blocked by quota, generate `azcap-request-draft.m
 
 ## 13. Acceptance criteria
 
-1. `az capacity-fallback preflight` with a plan of 3 regions × 2 sizes returns a viable placement or exit 10, using ≤ 2 API calls per region (SKUs + usages) plus one zone-mapping call.
+1. `az capacity-fallback preflight` with the unpaginated fixture of 3 regions × 2 sizes returns a viable placement or exit 10, using ≤ 2 HTTP requests per region (SKUs + usages) plus one zone-mapping request. Test paginated responses separately: fetch every page before the data can be used, even when that exceeds the fixture's seven-request ceiling.
 2. Pre-flight requires only `Reader`; verified by an integration test with a Reader-only identity.
 3. Error classifier unit tests cover every row in §7.2, including nested `details[]` from both Azure CLI and Terraform azurerm output.
 4. Fallback never selects a region outside `residency.allowedRegions` (property-based test over random plans).
@@ -358,16 +457,16 @@ When outcome is `exhausted` or blocked by quota, generate `azcap-request-draft.m
 9. README explains, in the first screen: quota ≠ access ≠ capacity, and that pre-flight does not prove capacity.
 10. Works against a non-public Azure cloud endpoint configured via `az cloud set` (mocked test).
 11. A built wheel installs from a local path into an isolated extension directory, exposes all three `az capacity-fallback` commands/help, declares CLI compatibility, and finds its schemas/data outside the repository working directory. It requires no PowerShell or other extension and does not replace existing commands.
-12. Real CLI-boundary tests preserve exits 0/2/10/11/20, global `--output`/`--query`, a parseable structured result, offline explain/help, and the wrapped command's argument remainder after `--`; diagnostics and child output never corrupt machine-readable stdout.
+12. Real CLI-boundary tests preserve exits 0/2/10/11/20/21, global `--output`/`--query`, a parseable structured result, offline explain/help, and the wrapped command's argument remainder after `--`; diagnostics and child output never corrupt machine-readable stdout.
 13. Ordinary CI cannot contact Azure even if a scenario recording is absent or live-test environment variables are present; missing required recordings fail explicitly and live suites require independent opt-in.
 
 ## 14. Milestones (suggested Copilot task breakdown)
 
 1. **M1 – Core skeleton:** native extension scaffold/command registration/help, CLI/Python compatibility, plan schema + loader + validation, MockProvider, offline azdev CI, installable wheel.
 2. **M2 – Pre-flight:** SKU/usage/zone-mapping provider calls, candidate expansion, checks C1–C3, params writers (ARM JSON, bicepparam, tfvars.json), decision log.
-3. **M3 – Deploy runner:** command templating, error classifier + data file, retry/backoff, exit codes, cleanup option.
+3. **M3 – Deploy runner:** command templating, error classifier + data file, retry/backoff, exit codes, leave-only partial-failure behavior. Cleanup is deferred until ownership can be proven.
 4. **M4 – Integrations:** GitHub Action, ADO template, Bicep/Terraform/azd examples.
-5. **M5 – Extras:** ODCR probe, `explain`, escalation draft.
+5. **M5 – Extras:** `explain` and escalation draft. ODCR probes are deferred for v1.
 6. **M6 – Hardening:** integration tests in sandbox, packaged-resource/CLI contract checks, installation/update/distribution docs, release v1.0.0 wheel. Index listing/publication remains separately authorized.
 
 Each milestone = one PR with tests; no PR merges without passing CI.
@@ -396,7 +495,7 @@ Each milestone = one PR with tests; no PR merges without passing CI.
 ## 16. Open questions
 
 1. **Resolved by v0.2 direction:** ship a native Python Azure CLI extension, not a PowerShell module. A standalone executable or additional runtime is outside v1.
-2. Should `quota` failures trigger fallback to another region by default, or stop and push for a quota request (more aligned with "keep subscriptions that hold quota")? Proposed default: fallback allowed, but always emit the request draft.
+2. **Resolved for v1:** quota failures allow fallback only to a candidate in a different VM family or region; candidates with the same family and region are skipped. This adopts the proposed fallback default and does not add a per-plan policy field. Request drafts are created only when `--emit-request-draft` is explicitly supplied; they are never filed.
 3. **Licence resolved:** [MIT](../LICENSE). Repository home and any future proposal for the Azure GitHub org remain open decisions.
 4. Should the decision log format be aligned with the capacity-signals file used by the partner capacity heatmap, so failed attempts can feed the capacity impact log directly? Needs the heatmap schema owner's input.
 5. VMSS Flexible orchestration with mixed sizes (instance mix) as an alternative to size fallback — include as a plan option in v2?

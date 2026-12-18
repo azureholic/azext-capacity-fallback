@@ -6,9 +6,13 @@ Keep discussions respectful, constructive, and inclusive.
 
 ## Before you start
 
-This is currently a planning-only repository. The Python Azure CLI extension,
-test harness, CI, and wheel are not implemented yet; do not treat planned
-commands or unchecked tasks as delivered functionality.
+The core pre-flight and deployment workflows, offline explain command, and
+thin integrations are implemented, with CI and offline CLI contract checks.
+The extension remains unreleased. Live Reader-only sandbox validation and
+decision-log schema alignment (D03) are still outstanding, along with release
+preparation. Offline checks do not establish live acceptance or freeze the
+provisional decision-log contract. See the [current limitations](README.md#safety-and-current-limitations)
+and [decision gates](docs/implementation-plan/plan.md#decision-gates-and-specification-gaps).
 
 Read:
 
@@ -17,6 +21,8 @@ Read:
   acceptance criteria, milestones, and unresolved policy questions.
 - The [implementation plan](docs/implementation-plan/plan.md) for task
   dependencies and decision gates.
+- The [human task checklist](TODO.md) for outstanding merge review,
+  sandbox acceptance, schema decisions, and release approvals.
 - The [repository instructions](.github/copilot-instructions.md) and applicable
   [scoped instructions](.github/instructions/).
 
@@ -63,25 +69,59 @@ The intended implementation is the native Python extension
 access through the provider protocol, and keep integrations thin. Do not add a
 PowerShell runtime, a standalone application stack, or a different test runner.
 
-The CLI/Python compatibility matrix and isolated azdev development setup will
-be established in the core-skeleton milestone. See the
-[extension development design](docs/capacity-fallback-spec.md#41-extension-development)
-before scaffolding; setup examples are not prerequisites for editing docs.
+### Set up azdev and build the development wheel
+
+Activate an isolated Python 3.11-3.14 environment, install the pinned
+development dependencies, and point azdev at a matching Azure CLI source
+checkout:
+
+```text
+python -m pip install -r tests/requirements-azdev.txt
+azdev setup --cli <azure-cli-source-path> --repo .
+azdev style capacity-fallback
+azdev linter capacity-fallback --rule-types params commands command_groups help_entries
+azdev extension build capacity-fallback --dist-dir dist
+```
+
+The wheel is a local development build, not a release. To install it explicitly
+into Azure CLI, use:
+
+```text
+az extension add --source dist/<wheel-filename>.whl --yes
+```
+
+Use temporary `AZURE_CONFIG_DIR` and `AZURE_EXTENSION_DIR` values for local CLI
+checks so they do not depend on or alter the caller's CLI state. CI verifies
+Azure CLI 2.94.1 with Python 3.11-3.14 on Linux, macOS, and Windows; Cloud Shell
+and later Azure CLI core versions are not separately tested.
+
+See the [extension development design](docs/capacity-fallback-spec.md#41-extension-development)
+for azdev setup and the direct-wheel distribution contract. Build tools are not
+needed for documentation changes.
 
 ### Validation
 
-There are no runnable project test/build checks yet. Do not report a planned
-test as passing or use an empty test run as evidence.
+Run the fail-closed check runner from the repository root. In Bash:
 
-Once the relevant implementation and harness exist, use:
+```bash
+AZCAP_OFFLINE_ONLY=1 python tests/run_checks.py
+```
 
-- Python `unittest` for focused engine/provider behavior tests.
-- `azdev style capacity-fallback` and `azdev linter capacity-fallback`.
-- Guarded offline azdev command tests that fail before network access if
-  required recordings are absent. Do not run scenario tests unguarded or record
-  missing scenarios.
-- Plan/log schema validation and `azdev extension build capacity-fallback`,
-  including isolated wheel installation and packaged-resource checks.
+In PowerShell:
+
+```powershell
+$env:AZCAP_OFFLINE_ONLY = "1"
+python tests\run_checks.py
+```
+
+This runs unit and isolated CLI contract tests, schema/resource and wheel
+checks, azdev style/linter checks, and guarded `azdev test` playback. The full
+run requires `azdev setup` as above. It invokes `azdev test capacity-fallback`
+only after checking required scenario recordings. Use `--skip-azdev` for the
+Python, schema, wheel, and CLI contract checks only. The runner blocks network
+access, clears Azure/live-test environment variables, and refuses scenario
+playback if a required recording is missing. Do not run `azdev test` directly
+in ordinary CI or record missing scenarios.
 
 Ordinary tests must use `MockProvider`, transport mocks, or explicitly guarded
 playback. Live tests require separate opt-in and a designated sandbox
@@ -104,9 +144,9 @@ required unless the repository gains documentation-specific checks.
 - [ ] Include no secrets, private data, live-test recordings, or generated
       deployment artifacts containing identifiers.
 
-Maintainer review and applicable checks are required before merge. Until CI
-exists, clearly distinguish manual documentation checks from future automated
-validation.
+Maintainer review and applicable CI checks are required before merge. Keep
+automated offline results clearly distinguished from any separately authorized
+live validation.
 
 ## Licensing
 
