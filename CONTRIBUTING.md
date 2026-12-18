@@ -103,10 +103,14 @@ needed for documentation changes.
 
 The [Release wheel workflow](.github/workflows/release.yml) runs only through
 `workflow_dispatch` on `main`; merging code or pushing a tag does not publish
-anything. It builds from the selected run's commit, repeats offline unit,
-schema, wheel, azdev style/linter, and guarded command checks, then installs
+anything. It builds from the selected run's commit in a hash-locked Linux
+Python 3.12 environment, runs offline unit/schema/wheel checks, and installs
 the exact exported wheel into a separate temporary Azure CLI extension
-directory and verifies all three command help pages outside the source tree.
+directory to verify all three command help pages outside the source tree.
+A separate invocation of the reusable CI workflow must also pass the full
+supported-platform matrix and azdev style/linter/guarded command checks before
+publication. The release build does not run azdev setup or resolve additional
+dependencies after the locked install.
 
 Before the first publication:
 
@@ -134,7 +138,8 @@ acceptance or release sign-off.
 The build job has read-only repository access. After any configured
 environment approval, a separate publishing job downloads that run's checked
 bundle, verifies `SHA256SUMS`, creates a new tag at the tested commit, and
-uploads the wheel and checksum to a draft release before publishing it.
+uses `gh release create` with the wheel and checksum so the CLI uploads to and
+publishes that exact draft, without a separate tag-based draft lookup.
 Existing tags/releases/assets are not overwritten. A failed publication may
 leave a new tag or draft release; inspect and resolve it manually before
 retrying rather than moving tags or replacing published assets. Releases are
@@ -161,9 +166,23 @@ $env:AZCAP_OFFLINE_ONLY = "1"
 python tests\run_checks.py --wheel-output dist
 ```
 
-This requires the azdev setup above. Add `--skip-azdev` only for local
-development checks; release publication always runs the azdev checks. The
-runner refuses to replace an existing wheel in the output directory.
+This requires the azdev setup above. Add `--skip-azdev` for local development
+checks; the release build uses this option because its separate CI dependency
+runs the full azdev checks. The runner refuses to replace an existing wheel
+and removes incomplete output if its own export fails.
+
+The release dependency lock is
+[requirements-release.txt](tests/requirements-release.txt). Linux Python 3.12
+CI installs it with `--require-hashes --only-binary=:all:`. Review regenerated
+pins/hashes and that CI result when updating dependencies. To regenerate with
+uv (without adding an index URL or credentials to the lock):
+
+```powershell
+uv pip compile tests\requirements-ci.txt --python-version 3.12 --python-platform x86_64-unknown-linux-gnu --generate-hashes --no-annotate --no-header --output-file tests\requirements-release.txt
+```
+
+Keep only SHA-256 hash records if a package mirror emits additional legacy
+hash algorithms. Do not remove any package pin or its SHA-256 records.
 
 ### Validation
 

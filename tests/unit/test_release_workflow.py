@@ -13,6 +13,8 @@ from unittest import TestCase, skipUnless
 from unittest.mock import patch
 
 import yaml
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,6 +29,22 @@ PUBLISH_SCRIPT = RELEASE["jobs"]["publish"]["steps"][-1]["run"]
 
 
 class ReleaseWorkflowTests(TestCase):
+    def test_release_lock_preserves_direct_pins_and_requires_sha256_for_every_package(self):
+        locked = {}
+        text = (ROOT / "tests" / "requirements-release.txt").read_text(encoding="utf-8")
+        for line in text.replace("\\\n", "").splitlines():
+            requirement, *hashes = line.split("--hash=")
+            parsed = Requirement(requirement.strip())
+            self.assertEqual(len(parsed.specifier), 1)
+            self.assertTrue(all(specifier.operator == "==" for specifier in parsed.specifier))
+            self.assertTrue(hashes)
+            for value in hashes:
+                self.assertRegex(value.strip(), r"^sha256:[0-9a-f]{64}$")
+            locked[canonicalize_name(parsed.name)] = parsed
+        for line in (ROOT / "tests" / "requirements-ci.txt").read_text(encoding="utf-8").splitlines():
+            direct = Requirement(line)
+            self.assertEqual(locked[canonicalize_name(direct.name)].specifier, direct.specifier)
+
     def prepare(self, root, version, wheel_names=None):
         source = root / "src" / "capacity-fallback"
         source.mkdir(parents=True)
@@ -92,7 +110,7 @@ class ReleaseWorkflowTests(TestCase):
             wheel = next(dist.glob("*.whl"))
             self.assertEqual(
                 (dist / "SHA256SUMS").read_text(encoding="utf-8"),
-                f"{hashlib.sha256(wheel.read_bytes()).hexdigest()}  {wheel.name}\n",
+                f"{hashlib.sha256(wheel.read_bytes()).hexdigest()} *{wheel.name}\n",
             )
             notes = (dist / "RELEASE_NOTES.md").read_text(encoding="utf-8")
             self.assertIn(
@@ -138,7 +156,7 @@ class ReleaseWorkflowTests(TestCase):
                 self.assertFalse((root / "outputs").exists())
 
     @skipUnless(sys.platform == "linux", "The release publishing job runs Bash on Linux.")
-    def test_publication_creates_a_commit_bound_tag_and_uploads_before_publishing(self):
+    def test_publication_creates_a_commit_bound_tag_and_publishes_only_its_uploaded_release(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             self.prepare(root, "0.1.0.dev0")
@@ -146,26 +164,32 @@ class ReleaseWorkflowTests(TestCase):
             result = self.run_publish(root)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             calls = (root / "calls").read_text(encoding="utf-8").splitlines()
-            self.assertEqual(len(calls), 3)
+            self.assertEqual(len(calls), 2)
             self.assertIn(f"-f sha={'a' * 40}", calls[0])
             self.assertIn(
                 "release create v0.1.0.dev0 capacity_fallback-0.1.0.dev0-py3-none-any.whl SHA256SUMS",
                 calls[1],
             )
-            self.assertIn("--draft --latest=false", calls[1])
+            self.assertIn("--latest=false", calls[1])
             self.assertIn("--prerelease", calls[1])
-            self.assertEqual(calls[2], "release edit v0.1.0.dev0 --draft=false --latest=false")
+            self.assertNotIn("--draft", calls[1])
+            self.assertFalse(any("release edit" in call for call in calls))
             self.assertIn("az extension add --source", (root / "summary").read_text(encoding="utf-8"))
 
     @skipUnless(sys.platform == "linux", "The release publishing job runs Bash on Linux.")
-    def test_bad_checksum_or_existing_tag_prevents_release_creation(self):
-        for failure in ("checksum", "tag"):
+    def test_bad_checksum_wrong_manifest_or_existing_tag_prevents_release_creation(self):
+        for failure in ("checksum", "manifest", "tag"):
             with self.subTest(failure=failure), TemporaryDirectory() as directory:
                 root = Path(directory)
                 dist = self.prepare(root, "0.1.0.dev0")
                 self.run_metadata(root, prerelease=True)
                 if failure == "checksum":
                     next(dist.glob("*.whl")).write_bytes(b"modified-after-validation")
+                elif failure == "manifest":
+                    other = dist / "other.whl"
+                    other.write_bytes(b"unrelated-file")
+                    digest = hashlib.sha256(other.read_bytes()).hexdigest()
+                    (dist / "SHA256SUMS").write_text(f"{digest}  {other.name}\n", encoding="utf-8")
                 result = self.run_publish(root, tag_conflict=failure == "tag")
                 self.assertNotEqual(result.returncode, 0)
                 call_log = root / "calls"

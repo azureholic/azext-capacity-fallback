@@ -11,10 +11,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: release-wheel
-  cancel-in-progress: false
-
 jobs:
   build:
     name: Validate and build the release wheel
@@ -39,13 +35,6 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Check out matching Azure CLI source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Azure/azure-cli
-          ref: 4e50574c20036bc712cf918e63d211c2a35eb32a
-          path: .azdev/azure-cli
-          persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -54,17 +43,13 @@ jobs:
         run: |
           python -m venv "$VIRTUAL_ENV"
           echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
-      - name: Install pinned build and validation dependencies
-        run: python -m pip install -r tests/requirements-azdev.txt
-      - name: Configure isolated azdev workspace
-        env:
-          AZDEV_CONFIG_DIR: ${{ runner.temp }}/release-azdev-config
-        run: azdev setup --cli "$GITHUB_WORKSPACE/.azdev/azure-cli" --repo "$GITHUB_WORKSPACE"
+      - name: Install hash-locked build and validation dependencies
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r tests/requirements-release.txt
       - name: Run offline checks and export the exact CLI-verified wheel
         env:
           AZCAP_OFFLINE_ONLY: "1"
-          AZDEV_CONFIG_DIR: ${{ runner.temp }}/release-azdev-config
-        run: python tests/run_checks.py --wheel-output dist
+        run: python tests/run_checks.py --skip-azdev --wheel-output dist
       - name: Prepare release metadata, checksum, and installation notes
         id: release
         shell: python
@@ -91,7 +76,7 @@ jobs:
           if list(dist.glob("*.whl")) != [wheel]:
               raise SystemExit("Expected exactly the wheel matching the configured package version.")
           digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
-          (dist / "SHA256SUMS").write_text(f"{digest}  {wheel.name}\n", encoding="utf-8")
+          (dist / "SHA256SUMS").write_text(f"{digest} *{wheel.name}\n", encoding="utf-8", newline="\n")
           repository = os.environ["GITHUB_REPOSITORY"]
           server = os.environ["GITHUB_SERVER_URL"]
           source = os.environ["GITHUB_SHA"]
@@ -119,12 +104,22 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  checks:
+    name: Supported-platform and azdev checks
+    needs: build
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
   publish:
     name: Publish the checked wheel as a GitHub Release asset
-    needs: build
+    needs: [build, checks]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: github-release
+    concurrency:
+      group: release-wheel
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -142,16 +137,19 @@ jobs:
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
           cd dist
-          sha256sum --strict --check SHA256SUMS
           test -f "$RELEASE_WHEEL"
+          expected_checksum="$(sha256sum --binary -- "$RELEASE_WHEEL")"
+          if [ "$(cat SHA256SUMS)" != "$expected_checksum" ]; then
+            echo "::error::SHA256SUMS must identify exactly the wheel being published."
+            exit 1
+          fi
           gh api --method POST "repos/$GH_REPO/git/refs" \
             -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$GITHUB_SHA" > /dev/null
-          options=(--verify-tag --draft --latest=false --title "$RELEASE_TAG" --notes-file RELEASE_NOTES.md)
+          options=(--verify-tag --latest=false --title "$RELEASE_TAG" --notes-file RELEASE_NOTES.md)
           if [ "$PRERELEASE" = "true" ]; then
             options+=(--prerelease)
           fi
           gh release create "$RELEASE_TAG" "$RELEASE_WHEEL" SHA256SUMS "${options[@]}"
-          gh release edit "$RELEASE_TAG" --draft=false --latest=false
           {
             echo "## Published release wheel"
             echo
