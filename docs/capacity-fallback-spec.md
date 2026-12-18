@@ -235,6 +235,10 @@ and [subscription locations](https://learn.microsoft.com/en-us/rest/api/resource
   `fallbackOrder`; the ordering rule above applies to zone sets for each size.
 - Always record the **logical→physical mapping** for the subscription in the decision log, so cross-subscription alignment issues are visible. Never assume zone 1 is the same physical zone across subscriptions.
 
+Match discovered region names case-insensitively to the plan's region names.
+Preserve the plan's region spelling and ranked order in placements and
+decision-log mapping keys; residency validation is unchanged.
+
 ### 6.4 Result
 
 - Exit `0` and write `paramsFile` with the first candidate that passes all enabled checks.

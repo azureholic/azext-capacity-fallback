@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from azext_capacity_fallback.custom import preflight
+from azext_capacity_fallback.engine.output import build_decision_log
 from azext_capacity_fallback.engine.preflight import PreflightError, evaluate_preflight
 from azext_capacity_fallback.providers.az_cli import ProviderError
 from azext_capacity_fallback.providers.mock import MockProvider
@@ -101,6 +102,66 @@ class PreflightEvaluatorTests(unittest.TestCase):
         self.assertEqual(provider.call_counts["get_quota_usage"], 1)
         self.assertEqual(provider.call_counts["get_zone_mappings"], 1)
         self.assertEqual(provider.call_counts["new_capacity_probe"], 0)
+
+    def test_region_case_preserves_zones_candidate_order_and_logged_mappings(self):
+        sizes = ("size-b", "size-a")
+        for regions, response_regions in (
+            (("Region-B", "REGION-A"), ("region-b", "region-a")),
+            (("region-b", "region-a"), ("REGION-B", "Region-A")),
+        ):
+            mappings = {
+                region: (
+                    {"logical": 1, "physical": f"{region.lower()}-az1"},
+                    {"logical": 2, "physical": f"{region.lower()}-az2"},
+                )
+                for region in response_regions
+            }
+            for zones, expected_zones in (
+                ({"mode": "any", "count": 2}, (1, 2)),
+                ({"mode": "explicit", "logical": [1]}, (1,)),
+                ({"mode": "none"}, ()),
+            ):
+                with self.subTest(regions=regions, zones=zones):
+                    provider = MockProvider(
+                        sku_availability={
+                            (SUBSCRIPTION, region): [
+                                sku_record(name=size, region=response_region) for size in sizes
+                            ]
+                            for region, response_region in zip(regions, response_regions)
+                        },
+                        quota_usage={
+                            (SUBSCRIPTION, region): [
+                                usage(FAMILY, 0, 100), usage("cores", 0, 100),
+                            ]
+                            for region in regions
+                        },
+                        zone_mappings={SUBSCRIPTION: mappings},
+                    )
+                    capacity_plan = plan(regions=regions, sizes=sizes, zones=zones)
+                    result = evaluate_preflight(capacity_plan, provider, SUBSCRIPTION)
+                    self.assertEqual(
+                        [(item.region, item.size, item.zones) for item in result.viable],
+                        [(region, size, expected_zones) for region in regions for size in sizes],
+                    )
+                    self.assertFalse(result.rejected)
+                    decision = build_decision_log(capacity_plan, SUBSCRIPTION, result)
+                    self.assertEqual(
+                        decision["zoneMappings"],
+                        {
+                            region: list(mappings[response_region])
+                            for region, response_region in zip(regions, response_regions)
+                        },
+                    )
+                    self.assertEqual(provider.call_counts["get_sku_availability"], 2)
+                    self.assertEqual(provider.call_counts["get_quota_usage"], 2)
+                    self.assertEqual(provider.call_counts["get_zone_mappings"], 1)
+
+    def test_duplicate_region_case_in_zone_mappings_fails_closed(self):
+        provider = provider_for(sku_record())
+        with patch.object(
+            provider, "get_zone_mappings", return_value={"region-a": (), "REGION-A": ()}
+        ), self.assertRaisesRegex(PreflightError, "duplicate.*zone mappings"):
+            evaluate_preflight(plan(), provider, SUBSCRIPTION)
 
     def test_unknown_sku_and_region_restrictions_are_distinct(self):
         unknown = provider_for(sku_record(name="other"))

@@ -429,6 +429,24 @@ def _evaluate_candidate(
     return None, tuple(warnings), required_vcpu, quota_positions
 
 
+def _plan_zone_mappings(
+    plan: Plan,
+    zone_mappings: Mapping[str, Sequence[ZoneMappingRecord]],
+) -> dict[str, Sequence[ZoneMappingRecord]]:
+    by_region: dict[str, Sequence[ZoneMappingRecord]] = {}
+    for region, mappings in zone_mappings.items():
+        if not isinstance(region, str) or not region:
+            raise PreflightError("Azure returned an invalid zone-mapping region name.")
+        key = region.casefold()
+        if key in by_region:
+            raise PreflightError("Azure returned duplicate region zone mappings.")
+        by_region[key] = mappings
+    return {
+        region: by_region.get(region.casefold(), ())
+        for region in plan["regions"]
+    }
+
+
 def _load_region_data(
     plan: Plan,
     provider: IAzureCapacityProvider,
@@ -539,6 +557,7 @@ def evaluate_preflight(
     zone_mappings = provider.get_zone_mappings(subscription_id)
     if not isinstance(zone_mappings, Mapping):
         raise PreflightError("Azure returned invalid subscription zone mappings.")
+    zone_mappings = _plan_zone_mappings(plan, zone_mappings)
     sku_by_region, quota_by_region, unrestricted_zones = _load_region_data(
         plan,
         provider,
