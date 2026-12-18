@@ -21,6 +21,35 @@ RUN_CHECKS_SPEC.loader.exec_module(RUN_CHECKS)
 
 
 class CheckRunnerSafetyTests(TestCase):
+    def test_wheel_build_excludes_stale_generated_files_from_reused_checkout(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            original = root / "original"
+            package = original / "azext_capacity_fallback"
+            package.mkdir(parents=True)
+            (package / "current.py").write_text("current = True\n", encoding="utf-8")
+            for name in ("build", "capacity_fallback.egg-info", "__pycache__"):
+                generated = original / name
+                generated.mkdir()
+                (generated / "stale.py").write_text("stale = True\n", encoding="utf-8")
+            checks = root / "checks"
+            checks.mkdir()
+
+            def run(command, **_):
+                if command[2:4] == ["pip", "wheel"]:
+                    snapshot = Path(command[-1])
+                    self.assertNotEqual(snapshot, original)
+                    self.assertTrue((snapshot / "azext_capacity_fallback" / "current.py").is_file())
+                    for name in ("build", "capacity_fallback.egg-info", "__pycache__"):
+                        self.assertFalse((snapshot / name).exists())
+                    (checks / "wheelhouse" / "release.whl").write_bytes(b"synthetic-wheel")
+
+            with patch.object(RUN_CHECKS, "EXTENSION_ROOT", original), patch.object(
+                RUN_CHECKS, "run_checked", side_effect=run
+            ):
+                wheel = RUN_CHECKS.build_and_check_wheel({"PYTHONPATH": "network-guard"}, checks)
+            self.assertEqual(wheel.read_bytes(), b"synthetic-wheel")
+
     def test_wheel_export_preserves_exact_bytes_after_isolated_cli_checks(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

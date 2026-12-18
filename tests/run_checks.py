@@ -234,6 +234,12 @@ def validate_schema():
 
 
 def build_and_check_wheel(env, temporary_root):
+    source_root = Path(temporary_root) / "extension-source"
+    shutil.copytree(
+        EXTENSION_ROOT,
+        source_root,
+        ignore=shutil.ignore_patterns("build", "*.egg-info", "__pycache__"),
+    )
     wheel_dir = Path(temporary_root) / "wheelhouse"
     install_dir = Path(temporary_root) / "wheel-install"
     wheel_dir.mkdir()
@@ -248,7 +254,7 @@ def build_and_check_wheel(env, temporary_root):
             "--no-deps",
             "--wheel-dir",
             str(wheel_dir),
-            str(EXTENSION_ROOT),
+            str(source_root),
         ],
         cwd=ROOT,
         env=env,

@@ -107,6 +107,8 @@ anything. It builds from the selected run's commit in a hash-locked Linux
 Python 3.12 environment, runs offline unit/schema/wheel checks, and installs
 the exact exported wheel into a separate temporary Azure CLI extension
 directory to verify all three command help pages outside the source tree.
+The wheel is built from a fresh temporary source copy that excludes generated
+build, egg-info, and bytecode caches, including when a local checkout is reused.
 A separate invocation of the reusable CI workflow must also pass the full
 supported-platform matrix and azdev style/linter/guarded command checks before
 publication. The release build does not run azdev setup or resolve additional
