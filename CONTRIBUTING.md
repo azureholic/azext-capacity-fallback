@@ -21,6 +21,8 @@ Read:
   acceptance criteria, milestones, and unresolved policy questions.
 - The [implementation plan](docs/implementation-plan/plan.md) for task
   dependencies and decision gates.
+- The [human task checklist](TODO.md) for outstanding merge review,
+  sandbox acceptance, schema decisions, and release approvals.
 - The [repository instructions](.github/copilot-instructions.md) and applicable
   [scoped instructions](.github/instructions/).
 
