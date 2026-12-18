@@ -358,6 +358,14 @@ def export_checked_wheel(wheel_path, output_directory, env, temporary_root):
 
 
 def run_azdev_checks(env):
+    test_files = sorted(LATEST_TESTS_ROOT.glob("test_*.py"))
+    if test_files:
+        require_scenario_recordings(LATEST_TESTS_ROOT)
+    run_checked(
+        ["azdev", "extension", "add", "capacity-fallback"],
+        cwd=ROOT,
+        env=env,
+    )
     run_checked(["azdev", "style", "capacity-fallback"], cwd=ROOT, env=env)
     # This rule type fetches shared example configuration from Azure Storage.
     run_checked(
@@ -375,16 +383,9 @@ def run_azdev_checks(env):
         env=env,
     )
 
-    test_files = sorted(LATEST_TESTS_ROOT.glob("test_*.py"))
     if not test_files:
         print("Skipping azdev test: no latest command-test modules exist yet.")
         return
-    require_scenario_recordings(LATEST_TESTS_ROOT)
-    run_checked(
-        ["azdev", "extension", "add", "capacity-fallback"],
-        cwd=ROOT,
-        env=env,
-    )
     run_checked(
         ["azdev", "test", "capacity-fallback"],
         cwd=ROOT,

@@ -21,6 +21,23 @@ RUN_CHECKS_SPEC.loader.exec_module(RUN_CHECKS)
 
 
 class CheckRunnerSafetyTests(TestCase):
+    def test_azdev_registers_source_metadata_before_style_and_linter(self):
+        with patch.object(RUN_CHECKS, "run_checked") as run:
+            RUN_CHECKS.run_azdev_checks({})
+        commands = [call.args[0] for call in run.call_args_list]
+        registration = commands.index(["azdev", "extension", "add", "capacity-fallback"])
+        self.assertLess(registration, commands.index(["azdev", "style", "capacity-fallback"]))
+        self.assertLess(registration, next(i for i, command in enumerate(commands) if command[1] == "linter"))
+
+    def test_missing_recording_blocks_azdev_before_extension_registration(self):
+        with patch.object(
+            RUN_CHECKS, "require_scenario_recordings", side_effect=RUN_CHECKS.CheckFailure("missing recordings")
+        ), patch.object(RUN_CHECKS, "run_checked") as run, self.assertRaisesRegex(
+            RUN_CHECKS.CheckFailure, "missing recordings"
+        ):
+            RUN_CHECKS.run_azdev_checks({})
+        run.assert_not_called()
+
     def test_wheel_build_excludes_stale_generated_files_from_reused_checkout(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

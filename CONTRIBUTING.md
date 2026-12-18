@@ -78,6 +78,7 @@ checkout:
 ```text
 python -m pip install -r tests/requirements-azdev.txt
 azdev setup --cli <azure-cli-source-path> --repo .
+azdev extension add capacity-fallback
 azdev style capacity-fallback
 azdev linter capacity-fallback --rule-types params commands command_groups help_entries
 azdev extension build capacity-fallback --dist-dir dist
