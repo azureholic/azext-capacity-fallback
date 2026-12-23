@@ -139,9 +139,9 @@ azure-mgmt-extendedlocation==1.0.0b2 \
 azure-mgmt-hdinsight==9.1.0b2 \
     --hash=sha256:1d131b2dd178daf42942e74c34be4989cdde34b08892d336fc1671f75c956cdf \
     --hash=sha256:5b0d1335e2c1a73bc0891abbb178dc006309756d1e0bc5766c1832b9fb442717
-azure-mgmt-imagebuilder==1.3.0 \
-    --hash=sha256:30a8ac157349f60cf0eb6dfa578eeed9913399885b725aca4eabc3bbe778f09d \
-    --hash=sha256:3f325d688b6125c2fa92681e5b18ea407ba032d5be3f7c0724406d733e6c14ef
+azure-mgmt-imagebuilder==2.0.0 \
+    --hash=sha256:1885d48537a9e3f0d0dfd8a8798337b1290d0bc9cab8e3a906632733adb6c6be \
+    --hash=sha256:e2b12dcd024cd55edf231a9ebc2645afc466a3b2e6cc8779fa161956fb86875f
 azure-mgmt-iotcentral==10.0.0b2 \
     --hash=sha256:0366753a58884951de5554872453b0b3281a0147fd2dc97cec048a589f08c6e4 \
     --hash=sha256:60a078059c3c8da9dded0d5a23b951b641405a69eaed3e68cf71b758a608c9fe
