@@ -157,9 +157,9 @@ azure-mgmt-keyvault==14.1.0 \
 azure-mgmt-loganalytics==13.0.0b4 \
     --hash=sha256:1048c6ce66395e04d533ee466dd56470bd7f0a0a327310f091dfacb568930d40 \
     --hash=sha256:266d6deefe6fc858cd34cfdebd568423db1724a370264e97017b894914a72879
-azure-mgmt-managementgroups==1.0.0 \
-    --hash=sha256:bab9bd532a1c34557f5b0ab9950e431e3f00bb96e8a3ce66df0f6ce2ae19cd73 \
-    --hash=sha256:f569b942cfdabb4adf184aedd689dec98373fb173f5aa81131328159bfb4e629
+azure-mgmt-managementgroups==2.0.0 \
+    --hash=sha256:02d008fadfd7610b1c7059e3c3a8a33dedaef4b654749b81978b437baf264f1d \
+    --hash=sha256:d8461e05c4da0010adb6bfc935f1364ad04c20bdbaafc80ef5a9756b9ac2bdc4
 azure-mgmt-maps==2.0.0 \
     --hash=sha256:384e17f76a68b700a4f988478945c3a9721711c0400725afdfcb63cf84e85f0e \
     --hash=sha256:f2f5152edec14d4386878a4334c949b3cc3cbd85af2c4ba7a28b73e5980f0f58
