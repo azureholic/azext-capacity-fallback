@@ -103,9 +103,9 @@ azure-mgmt-compute==34.1.0 \
 azure-mgmt-containerinstance==10.2.0b1 \
     --hash=sha256:bf4bb77bd6681270dd0a733aa3a7c3ecdfacba8e616d3a8c3b98cce9c48cc7c0 \
     --hash=sha256:e907807279feae82d14e0692509e5196739c7a7370781a47336db5d369620d1e
-azure-mgmt-containerregistry==15.1.0b3 \
-    --hash=sha256:1bed2040f3c15c693fe6b4ad702c5d5d608f9c05371ba5d1f1c6fc2e464d5b9f \
-    --hash=sha256:8a2e03d99f6c6a1d2e615376ac9bee15760f8415ce6067b814a8502981c897ee
+azure-mgmt-containerregistry==16.0.0 \
+    --hash=sha256:529c04deb3ce3575daad1d0eb4381576a350c4c8125c42c177446ae7444063aa \
+    --hash=sha256:afad1d9a5b8fef2625fdbc1db45f354a6a981d23540b73c699cb883390462da5
 azure-mgmt-containerregistrytasks==1.0.0b1 \
     --hash=sha256:1431d8f7290e115475ac84e90485cce0a79350e656fae8f7264683640e4f79be \
     --hash=sha256:d6730dd5c9bfca9fdf0fe0f933706d3c7fb855ca10c56850650b070e9c6caf51
