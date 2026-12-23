@@ -259,9 +259,9 @@ azure-mgmt-synapse==2.1.0b5 \
 azure-mgmt-trafficmanager==1.0.0 \
     --hash=sha256:4741761e80346c4edd4cb3f271368ea98063f804d015e245c2fe048ed2b596a8 \
     --hash=sha256:94c9a238de8993dfcc06892c6f984c5680ea7de687a7e8a9262128ce839629a0
-azure-mgmt-web==11.0.0 \
-    --hash=sha256:1f98b29283ecb9c36ede7309c0da8d26db0455d77ae37e1cb6cdcd244044d6de \
-    --hash=sha256:ccaeeaa757de94a6deb62e7692c0274190fe9e252e67984baf43d7fa3913df7b
+azure-mgmt-web==11.1.0 \
+    --hash=sha256:8a8d4e3bc3921ec630ad1b351e23bced5907a3e1c080d88c787f274a1076b37e \
+    --hash=sha256:dd5e77a4d74fc47935c420c337e7e96385c95bc1da92b7f566087df8dbbee5b4
 azure-monitor-query==1.2.0 \
     --hash=sha256:0d06f20316910b6e95f733a1e5007e1e4853792e1f6c8d8bf247c1ac11933176 \
     --hash=sha256:2c57432443f203069e64e500c7e958ca31650f641950515ffe65555ba134c371
